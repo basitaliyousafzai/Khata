@@ -38,6 +38,7 @@ class Account(Base):
     opening_date = Column(Date, nullable=False, default=date.today)
     is_active = Column(Boolean, default=True, nullable=False)
     is_demo = Column(Boolean, default=False, nullable=False)
+    sync_id = Column(String(80), nullable=True, index=True)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
 
@@ -50,6 +51,7 @@ class Category(Base):
     icon = Column(String(50), nullable=True, default="tag")
     monthly_budget = Column(Float, nullable=True, default=0.0)
     is_active = Column(Boolean, default=True, nullable=False)
+    sync_id = Column(String(80), nullable=True, index=True)
 
 
 class Contact(Base):
@@ -66,6 +68,7 @@ class Contact(Base):
     opening_type = Column(String(20), nullable=False, default="TO_GET")  # TO_GET / TO_GIVE
     is_active = Column(Boolean, default=True, nullable=False)
     is_demo = Column(Boolean, default=False, nullable=False)
+    sync_id = Column(String(80), nullable=True, index=True)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
     khata_entries = relationship("KhataEntry", back_populates="contact")
@@ -89,6 +92,7 @@ class Transaction(Base):
     recurring_frequency = Column(String(20), nullable=True, default="")  # weekly/monthly/yearly
     is_deleted = Column(Boolean, default=False, nullable=False, index=True)
     is_demo = Column(Boolean, default=False, nullable=False)
+    sync_id = Column(String(80), nullable=True, index=True)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
 
@@ -112,6 +116,7 @@ class KhataEntry(Base):
     description = Column(Text, nullable=True, default="")
     is_deleted = Column(Boolean, default=False, nullable=False, index=True)
     is_demo = Column(Boolean, default=False, nullable=False)
+    sync_id = Column(String(80), nullable=True, index=True)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
 

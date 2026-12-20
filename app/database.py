@@ -154,6 +154,9 @@ DEFAULT_SETTINGS = {
     "backup_auto_enabled": "1",
     "backup_encrypt_enabled": "0",
     "backup_zip_password": "",
+    "supabase_url": "https://cbkkhiqdevczditbyihm.supabase.co",
+    "supabase_key": "sb_publishable_0iJYyBGKgHtEKIynmkFdPg_XWgs3EIX",
+    "supabase_last_sync": "",
     "whatsapp_template_reminder": (
         "Assalam o Alaikum {name},\n"
         "Your pending balance with me as of {date} is Rs. {amount}.\n"
@@ -178,6 +181,13 @@ def init_db(db_path: Path | str | None = None) -> None:
 
     engine = init_engine(db_path) if db_path is not None else get_engine()
     Base.metadata.create_all(bind=engine)
+
+    # Safe schema migration: ensure sync_id column exists on older DBs
+    with engine.begin() as conn:
+        for tbl in ("accounts", "categories", "contacts", "transactions", "khata_entries"):
+            cols = [r[1] for r in conn.exec_driver_sql(f"PRAGMA table_info({tbl})").fetchall()]
+            if "sync_id" not in cols:
+                conn.exec_driver_sql(f"ALTER TABLE {tbl} ADD COLUMN sync_id VARCHAR(80)")
 
     SessionLocal = get_session_factory()
     db = SessionLocal()

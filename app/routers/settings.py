@@ -20,6 +20,7 @@ from app.models import (
 )
 from app.schemas import MoveDataDirRequest, PasswordConfirmRequest, SettingsUpdateRequest
 from app.services.demo_data import load_demo_data, remove_demo_data
+from app.services.supabase_sync import get_supabase_config, sync_with_supabase, test_supabase_connection
 
 router = APIRouter(prefix="/api/settings", tags=["settings"], dependencies=[Depends(require_auth)])
 
@@ -255,3 +256,26 @@ def delete_all_data(
     write_audit_log(db, "DELETE_ALL", "database", None, new_value={"safety_backup": safety["file_name"]})
     db.commit()
     return {"ok": True, "message": f"All ledger data cleared. Safety backup saved as {safety['file_name']}."}
+
+
+@router.get("/supabase")
+def get_supabase_info(db: Session = Depends(get_db)):
+    return get_supabase_config(db)
+
+
+@router.post("/supabase/test", dependencies=[Depends(verify_csrf)])
+def test_supabase(db: Session = Depends(get_db)):
+    cfg = get_supabase_config(db)
+    ok, msg = test_supabase_connection(cfg["url"], cfg["key"])
+    if not ok:
+        raise HTTPException(status_code=400, detail=msg)
+    return {"ok": True, "message": msg}
+
+
+@router.post("/supabase/sync", dependencies=[Depends(verify_csrf)])
+def run_supabase_sync(db: Session = Depends(get_db)):
+    try:
+        res = sync_with_supabase(db)
+        return res
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))

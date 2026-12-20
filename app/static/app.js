@@ -150,4 +150,15 @@
     } catch (e) {}
     window.location.href = '/login';
   };
+
+  window.syncSupabaseNow = async function () {
+    try {
+      window.toast('Syncing with Supabase...', 'info');
+      const res = await window.apiFetch('/api/settings/supabase/sync', { method: 'POST' });
+      window.toast(res.message || 'Synced!', res.ok ? 'success' : 'warning');
+      setTimeout(() => window.location.reload(), 900);
+    } catch (e) {
+      window.toast('Sync failed: ' + e.message, 'error');
+    }
+  };
 })();

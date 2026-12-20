@@ -94,6 +94,7 @@
           {% block page_heading %}{% endblock %}
         </div>
         <div class="flex items-center gap-2">
+          <button onclick="syncSupabaseNow()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-brand-700 hover:bg-brand-800 text-white shadow-sm">☁️ Sync</button>
           <button @click="toggleTheme()" class="px-2.5 py-1.5 rounded-lg text-sm bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 lg:hidden">🌓</button>
           <a href="/reports" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700">📑 Reports</a>
           <a href="/backup" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700">💾 Backup</a>
