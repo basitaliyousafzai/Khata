@@ -1,5 +1,6 @@
 """Two-way Supabase sync service for the PC Web App (shares the exact same tables as Android Mobile)."""
 from datetime import date, datetime, timezone
+import json
 from typing import Any, Dict, List, Tuple
 import uuid
 
@@ -51,6 +52,45 @@ def _ensure_sync_id(obj, prefix: str) -> str:
     return obj.sync_id
 
 
+def queue_remote_delete(db: Session, table: str, sync_id: str | None) -> None:
+    """Queue a hard-deleted record's sync_id so it is also deleted/marked deleted on Supabase."""
+    if not sync_id:
+        return
+    s = db.query(Setting).filter(Setting.key == "supabase_pending_deletes").first()
+    items = []
+    if s and s.value:
+        try:
+            items = json.loads(s.value)
+        except Exception:
+            items = []
+    items.append({"table": table, "id": sync_id})
+    if s:
+        s.value = json.dumps(items)
+    else:
+        db.add(Setting(key="supabase_pending_deletes", value=json.dumps(items)))
+
+
+def _flush_pending_deletes(client: httpx.Client, url: str, key: str, db: Session) -> int:
+    s = db.query(Setting).filter(Setting.key == "supabase_pending_deletes").first()
+    if not s or not s.value:
+        return 0
+    try:
+        items = json.loads(s.value)
+    except Exception:
+        items = []
+    if not items:
+        return 0
+    count = 0
+    for item in items:
+        tbl = item.get("table")
+        rid = item.get("id")
+        if tbl and rid:
+            client.delete(f"{url}/rest/v1/{tbl}?id=eq.{rid}", headers=_headers(key))
+            count += 1
+    s.value = "[]"
+    return count
+
+
 def _upsert_remote(client: httpx.Client, url: str, key: str, table: str, rows: List[Dict[str, Any]]) -> None:
     if not rows:
         return
@@ -84,6 +124,9 @@ def sync_with_supabase(db: Session) -> Dict[str, Any]:
     pulled = 0
 
     with httpx.Client(timeout=20.0) as client:
+        # 0. Flush any hard-deletes queued from local
+        _flush_pending_deletes(client, url, key, db)
+
         # 1. Accounts
         acc_rows = []
         acc_by_sync: Dict[str, Account] = {}
@@ -239,7 +282,11 @@ def sync_with_supabase(db: Session) -> Dict[str, Any]:
         pushed += len(tx_rows)
 
         for r in _fetch_remote(client, url, key, "transactions"):
-            if r["id"] not in tx_by_sync:
+            if r["id"] in tx_by_sync:
+                if r.get("is_deleted") and not tx_by_sync[r["id"]].is_deleted:
+                    tx_by_sync[r["id"]].is_deleted = True
+                    pulled += 1
+            else:
                 acc = acc_by_sync.get(r.get("account_id"))
                 if not acc:
                     continue
@@ -290,7 +337,11 @@ def sync_with_supabase(db: Session) -> Dict[str, Any]:
         pushed += len(ke_rows)
 
         for r in _fetch_remote(client, url, key, "khata_entries"):
-            if r["id"] not in ke_by_sync:
+            if r["id"] in ke_by_sync:
+                if r.get("is_deleted") and not ke_by_sync[r["id"]].is_deleted:
+                    ke_by_sync[r["id"]].is_deleted = True
+                    pulled += 1
+            else:
                 con = con_by_sync.get(r.get("contact_id"))
                 if not con:
                     continue

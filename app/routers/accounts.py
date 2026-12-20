@@ -109,6 +109,8 @@ def delete_or_deactivate_account(account_id: int, db: Session = Depends(get_db))
         db.commit()
         return {"ok": True, "soft_deleted": True, "message": "Account has history, so it was deactivated instead of deleted."}
     write_audit_log(db, "DELETE", "accounts", acc.id, old_value={"name": acc.name})
+    from app.services.supabase_sync import queue_remote_delete
+    queue_remote_delete(db, "accounts", acc.sync_id)
     db.delete(acc)
     db.commit()
     return {"ok": True, "soft_deleted": False, "message": "Account deleted."}
@@ -269,6 +271,8 @@ def delete_category(cat_id: int, db: Session = Depends(get_db)):
         db.commit()
         return {"ok": True, "soft_deleted": True, "message": "Category has transactions, so it was deactivated."}
     write_audit_log(db, "DELETE", "categories", cat.id, old_value={"name": cat.name})
+    from app.services.supabase_sync import queue_remote_delete
+    queue_remote_delete(db, "categories", cat.sync_id)
     db.delete(cat)
     db.commit()
     return {"ok": True, "soft_deleted": False, "message": "Category deleted."}

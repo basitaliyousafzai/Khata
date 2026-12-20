@@ -80,7 +80,9 @@ async function triggerSync(silent = false) {
     if (!silent || res.ok) {
       showToast(res.message, res.ok ? 'success' : res.offline ? 'warning' : 'info');
     }
-    await refreshData();
+    await refreshData().then(() => {
+  if (state.online && state.supaUrl) triggerSync(true);
+});
   } catch (e) {
     showToast(e.message, 'error');
   } finally {
@@ -294,10 +296,14 @@ function renderPersonDetail() {
     <div class="space-y-3">
       <button data-nav="khata" class="text-xs text-slate-500 font-semibold">← Back to People</button>
       <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800">
-        <div class="flex justify-between items-start gap-2">
+          <div class="flex justify-between items-start gap-2">
           <div>
             <h2 class="text-xl font-bold urdu-text">${esc(contact.name)}</h2>
             <div class="text-xs text-slate-500">${esc(contact.phone || '')}</div>
+            <div class="mt-1.5 flex gap-2">
+              <button id="btnEditPerson" class="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-[11px] font-semibold">✏️ Edit</button>
+              <button id="btnDelPerson" class="px-2 py-0.5 rounded-lg bg-rose-50 text-rose-600 text-[11px] font-semibold">🗑️ Delete</button>
+            </div>
           </div>
           <div class="text-right">
             <div class="text-xl font-extrabold ${led.closingBalance > 0 ? 'text-emerald-600' : led.closingBalance < 0 ? 'text-rose-600' : 'text-slate-400'}">${formatMoney(Math.abs(led.closingBalance))}</div>
@@ -317,7 +323,7 @@ function renderPersonDetail() {
       <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
         <table class="w-full text-xs text-left">
           <thead class="bg-brand-700 text-white">
-            <tr><th class="px-2.5 py-2">Date</th><th class="px-2.5 py-2">Particulars</th><th class="px-2.5 py-2 text-right">Dr</th><th class="px-2.5 py-2 text-right">Cr</th><th class="px-2.5 py-2 text-right">Bal</th></tr>
+            <tr><th class="px-2.5 py-2">Date</th><th class="px-2.5 py-2">Particulars</th><th class="px-2.5 py-2 text-right">Dr</th><th class="px-2.5 py-2 text-right">Cr</th><th class="px-2.5 py-2 text-right">Bal</th><th class="px-2.5 py-2"></th></tr>
           </thead>
           <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
             ${led.rows.map((r) => `
@@ -327,6 +333,7 @@ function renderPersonDetail() {
                 <td class="px-2.5 py-2 text-right text-orange-600">${r.debit ? r.debit.toLocaleString() : ''}</td>
                 <td class="px-2.5 py-2 text-right text-emerald-600">${r.credit ? r.credit.toLocaleString() : ''}</td>
                 <td class="px-2.5 py-2 text-right font-bold whitespace-nowrap">${esc(r.running_label)}</td>
+                <td class="px-2 py-2 text-right">${!r.is_opening ? `<button data-del-ke="${r.id}" class="text-rose-500 text-xs">🗑️</button>` : ''}</td>
               </tr>
             `).join('')}
           </tbody>
@@ -560,7 +567,9 @@ function bindEvents() {
       ledger_tag: 'personal',
     });
     showToast('Saved locally!');
-    await refreshData();
+    await refreshData().then(() => {
+  if (state.online && state.supaUrl) triggerSync(true);
+});
     if (state.online && state.supaUrl) triggerSync(true);
   });
 
@@ -568,7 +577,33 @@ function bindEvents() {
     el.addEventListener('click', async () => {
       await softDeleteRecord('transactions', el.getAttribute('data-del-tx'));
       showToast('Deleted.');
-      await refreshData();
+      await refreshData().then(() => {
+  if (state.online && state.supaUrl) triggerSync(true);
+});
+      if (state.online && state.supaUrl) triggerSync(true);
+    });
+  });
+
+  document.getElementById('btnDelPerson')?.addEventListener('click', async () => {
+    if (!state.selectedContactId) return;
+    await softDeleteRecord('contacts', state.selectedContactId);
+    state.selectedContactId = null;
+    state.tab = 'khata';
+    showToast('Person removed.');
+    await refreshData().then(() => {
+  if (state.online && state.supaUrl) triggerSync(true);
+});
+    if (state.online && state.supaUrl) triggerSync(true);
+  });
+
+  document.querySelectorAll('[data-del-ke]').forEach((el) => {
+    el.addEventListener('click', async () => {
+      await softDeleteRecord('khata_entries', el.getAttribute('data-del-ke'));
+      showToast('Entry deleted.');
+      await refreshData().then(() => {
+  if (state.online && state.supaUrl) triggerSync(true);
+});
+      if (state.online && state.supaUrl) triggerSync(true);
     });
   });
 
@@ -625,7 +660,9 @@ function bindEvents() {
     state.selectedContactId = saved.id;
     state.tab = 'person';
     showToast('Person added!');
-    await refreshData();
+    await refreshData().then(() => {
+  if (state.online && state.supaUrl) triggerSync(true);
+});
   });
 
   document.getElementById('khataEntryForm')?.addEventListener('submit', async (e) => {
@@ -641,7 +678,9 @@ function bindEvents() {
     });
     state.modal = null;
     showToast('Khata entry saved!');
-    await refreshData();
+    await refreshData().then(() => {
+  if (state.online && state.supaUrl) triggerSync(true);
+});
     if (state.online && state.supaUrl) triggerSync(true);
   });
 
@@ -650,7 +689,9 @@ function bindEvents() {
     const fd = new FormData(e.target);
     await saveSupabaseCredentials(fd.get('url'), fd.get('key'));
     showToast('Supabase credentials saved!');
-    await refreshData();
+    await refreshData().then(() => {
+  if (state.online && state.supaUrl) triggerSync(true);
+});
   });
 
   document.getElementById('btnTestSupa')?.addEventListener('click', async () => {
@@ -682,7 +723,9 @@ function bindEvents() {
       const parsed = JSON.parse(text);
       const count = await restoreAllJson(parsed);
       showToast(`Restored ${count} record(s) successfully!`);
-      await refreshData();
+      await refreshData().then(() => {
+  if (state.online && state.supaUrl) triggerSync(true);
+});
     } catch (err) {
       showToast('Restore failed: ' + err.message, 'error');
     }
@@ -707,4 +750,6 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('/sw.js').catch(() => {});
 }
 
-refreshData();
+refreshData().then(() => {
+  if (state.online && state.supaUrl) triggerSync(true);
+});

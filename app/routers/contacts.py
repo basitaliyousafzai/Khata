@@ -169,6 +169,8 @@ def delete_contact(contact_id: int, db: Session = Depends(get_db)):
         db.commit()
         return {"ok": True, "soft_deleted": True, "message": "Person has ledger history, so they were deactivated."}
     write_audit_log(db, "DELETE", "contacts", c.id, old_value={"name": c.name})
+    from app.services.supabase_sync import queue_remote_delete
+    queue_remote_delete(db, "contacts", c.sync_id)
     db.delete(c)
     db.commit()
     return {"ok": True, "soft_deleted": False, "message": "Person deleted."}
