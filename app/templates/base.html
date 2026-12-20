@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}{{ business_name }} — Khata App{% endblock %}</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              50: '#f0fdfa',
+              100: '#ccfbf1',
+              500: '#14b8a6',
+              600: '#0d9488',
+              700: '#0f766e',
+              800: '#115e59',
+              900: '#134e4a',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <link rel="stylesheet" href="/static/style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script>
+    window.KHATA = {
+      currencySymbol: {{ (currency_symbol or "Rs.") | tojson }},
+      numberFormat: {{ (number_format or "south_asian") | tojson }},
+      dateFormat: {{ (date_format or "DD-MM-YYYY") | tojson }},
+      businessName: {{ (business_name or "My Khata") | tojson }},
+    };
+  </script>
+  <script src="/static/app.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
+</head>
+<body class="h-full bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100" x-data="layoutShell()">
+  <div class="flex min-h-full">
+    <!-- Desktop Sidebar -->
+    <aside class="no-print hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 z-30">
+      <div class="flex items-center gap-3 h-16 px-5 border-b border-slate-200 dark:border-slate-800">
+        <div class="w-9 h-9 rounded-xl bg-brand-700 text-white flex items-center justify-center font-bold text-lg shadow-sm">ک</div>
+        <div class="min-w-0">
+          <div class="font-bold text-slate-900 dark:text-white truncate">{{ business_name }}</div>
+          <div class="text-xs text-slate-500 dark:text-slate-400">Personal Khata Ledger</div>
+        </div>
+      </div>
+
+      <nav class="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
+        {% set nav_items = [
+          ('dashboard', '/', 'Dashboard', '📊'),
+          ('transactions', '/transactions', 'Expenses & Income', '💸'),
+          ('khata', '/khata', 'People Khata', '📒'),
+          ('accounts', '/accounts', 'Accounts', '🏦'),
+          ('personal', '/personal', 'Personal & Budgets', '🎯'),
+          ('reports', '/reports', 'Reports', '📑'),
+          ('backup', '/backup', 'Backup & Restore', '💾'),
+          ('settings', '/settings', 'Settings', '⚙️'),
+        ] %}
+        {% for key, href, label, icon in nav_items %}
+        <a href="{{ href }}"
+           class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition
+           {% if active_page == key %}bg-brand-50 text-brand-800 dark:bg-brand-900/40 dark:text-brand-100{% else %}text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800{% endif %}">
+          <span class="text-base">{{ icon }}</span>
+          <span>{{ label }}</span>
+        </a>
+        {% endfor %}
+      </nav>
+
+      <div class="p-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
+        <div class="flex items-center justify-between px-3 py-2 text-xs text-slate-500 dark:text-slate-400">
+          <span>Signed in: <strong class="text-slate-700 dark:text-slate-200">{{ user.username }}</strong></span>
+          <button @click="toggleTheme()" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800" title="Toggle dark mode">🌓</button>
+        </div>
+        <button onclick="doLogout()" class="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-sm font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-900/30 transition">
+          <span>🚪</span><span>Logout</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <div class="flex-1 flex flex-col lg:pl-64 min-w-0">
+      <!-- Top Bar (Mobile + Actions) -->
+      <header class="no-print sticky top-0 z-20 h-14 bg-white/90 dark:bg-slate-900/90 backdrop-blur border-b border-slate-200 dark:border-slate-800 flex items-center justify-between px-4 lg:px-6">
+        <div class="flex items-center gap-2.5 lg:hidden">
+          <div class="w-8 h-8 rounded-lg bg-brand-700 text-white flex items-center justify-center font-bold">ک</div>
+          <span class="font-bold truncate max-w-[160px]">{{ business_name }}</span>
+        </div>
+        <div class="hidden lg:block text-sm font-semibold text-slate-600 dark:text-slate-300">
+          {% block page_heading %}{% endblock %}
+        </div>
+        <div class="flex items-center gap-2">
+          <button @click="toggleTheme()" class="px-2.5 py-1.5 rounded-lg text-sm bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 lg:hidden">🌓</button>
+          <a href="/reports" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700">📑 Reports</a>
+          <a href="/backup" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700">💾 Backup</a>
+          <button onclick="doLogout()" class="px-2.5 py-1.5 rounded-lg text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-900/30 lg:hidden">Logout</button>
+        </div>
+      </header>
+
+      {% if storage_warning %}
+      <div class="no-print bg-amber-100 dark:bg-amber-900/50 border-b border-amber-300 dark:border-amber-700 px-4 py-2 text-sm text-amber-900 dark:text-amber-100 flex items-center gap-2">
+        <span>⚠️</span>
+        <span><strong>{{ storage_warning }}</strong> You can configure the data folder in <a href="/settings" class="underline font-semibold">Settings</a>.</span>
+      </div>
+      {% endif %}
+
+      <main class="flex-1 p-4 lg:p-6 pb-24 lg:pb-8 max-w-7xl w-full mx-auto">
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+  </div>
+
+  <!-- Mobile Bottom Navigation -->
+  <nav class="mobile-nav no-print lg:hidden fixed bottom-0 inset-x-0 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex justify-around py-2 z-30">
+    {% set mob_items = [
+      ('dashboard', '/', 'Home', '📊'),
+      ('transactions', '/transactions', 'Daily', '💸'),
+      ('khata', '/khata', 'Khata', '📒'),
+      ('reports', '/reports', 'Reports', '📑'),
+      ('settings', '/settings', 'More', '⚙️'),
+    ] %}
+    {% for key, href, label, icon in mob_items %}
+    <a href="{{ href }}" class="flex flex-col items-center text-xs px-2 py-0.5 rounded-lg {% if active_page == key %}text-brand-700 dark:text-brand-400 font-semibold{% else %}text-slate-500 dark:text-slate-400{% endif %}">
+      <span class="text-lg leading-none">{{ icon }}</span>
+      <span class="mt-0.5">{{ label }}</span>
+    </a>
+    {% endfor %}
+  </nav>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="no-print fixed bottom-20 lg:bottom-5 right-4 z-50 space-y-2 max-w-sm w-[calc(100%-2rem)]">
+    <template x-for="t in toasts" :key="t.id">
+      <div x-transition
+           class="px-4 py-3 rounded-xl shadow-lg text-sm font-medium flex items-start gap-2 border"
+           :class="{
+             'bg-emerald-600 text-white border-emerald-700': t.type === 'success',
+             'bg-rose-600 text-white border-rose-700': t.type === 'error',
+             'bg-amber-500 text-white border-amber-600': t.type === 'warning',
+             'bg-sky-600 text-white border-sky-700': t.type === 'info',
+           }">
+        <span x-text="t.type === 'success' ? '✓' : (t.type === 'error' ? '✕' : (t.type === 'warning' ? '⚠' : 'ℹ'))"></span>
+        <span x-text="t.message" class="flex-1"></span>
+      </div>
+    </template>
+  </div>
+
+  <!-- Confirmation Modal -->
+  <div x-show="confirmModal.open" x-cloak class="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+    <div @click.away="closeConfirm(false)" class="bg-white dark:bg-slate-900 rounded-2xl shadow-xl max-w-md w-full p-6 border border-slate-200 dark:border-slate-700">
+      <h3 class="text-lg font-bold text-slate-900 dark:text-white" x-text="confirmModal.title"></h3>
+      <p class="mt-2 text-sm text-slate-600 dark:text-slate-300" x-text="confirmModal.message"></p>
+      <div class="mt-5 flex justify-end gap-2">
+        <button @click="closeConfirm(false)" class="px-4 py-2 rounded-xl text-sm font-medium bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700">Cancel</button>
+        <button @click="closeConfirm(true)" class="px-4 py-2 rounded-xl text-sm font-medium bg-rose-600 text-white hover:bg-rose-700">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function layoutShell() {
+      return {
+        toasts: [],
+        confirmModal: { open: false, title: '', message: '', resolve: null },
+        init() {
+          window.addEventListener('khata-toast', (e) => {
+            const id = Date.now() + Math.random();
+            this.toasts.push({ id, message: e.detail.message, type: e.detail.type || 'success' });
+            setTimeout(() => { this.toasts = this.toasts.filter(x => x.id !== id); }, 4200);
+          });
+          window.addEventListener('khata-confirm', (e) => {
+            this.confirmModal = {
+              open: true,
+              title: e.detail.title || 'Confirm',
+              message: e.detail.message,
+              resolve: e.detail.resolve,
+            };
+          });
+        },
+        closeConfirm(val) {
+          const r = this.confirmModal.resolve;
+          this.confirmModal.open = false;
+          this.confirmModal.resolve = null;
+          if (r) r(val);
+        },
+        toggleTheme() {
+          window.toggleTheme();
+        }
+      };
+    }
+  </script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

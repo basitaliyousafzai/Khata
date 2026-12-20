@@ -1,0 +1,12 @@
+{
+  "data_dir": "D:\\KhataData",
+  "backup_dir": "D:\\KhataData\\backups",
+  "second_backup_dir": "",
+  "port": 8000,
+  "host": "127.0.0.1",
+  "allow_lan": false,
+  "currency": "PKR",
+  "date_format": "DD-MM-YYYY",
+  "auto_logout_minutes": 15,
+  "session_secret": "82e5fdcf5e6db61edb6e9310ac5d08732351381a5a4763ad25882b76ba967391"
+}

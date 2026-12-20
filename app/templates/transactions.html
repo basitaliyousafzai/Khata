@@ -1,0 +1,301 @@
+{% extends "base.html" %}
+{% block title %}Daily Expenses & Income — {{ business_name }}{% endblock %}
+{% block page_heading %}Daily Expenses, Income & Transfers{% endblock %}
+
+{% block content %}
+<div x-data="txPage()" x-init="initPage()" class="space-y-4">
+  <!-- Fast Add Bar -->
+  <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm">
+    <div class="flex flex-wrap items-center gap-2 mb-3">
+      <button @click="setFormType('expense')" :class="form.type==='expense' ? 'bg-rose-600 text-white' : 'bg-slate-100 dark:bg-slate-800'" class="px-3.5 py-1.5 rounded-xl text-sm font-semibold">− Expense</button>
+      <button @click="setFormType('income')" :class="form.type==='income' ? 'bg-emerald-600 text-white' : 'bg-slate-100 dark:bg-slate-800'" class="px-3.5 py-1.5 rounded-xl text-sm font-semibold">+ Income</button>
+      <button @click="setFormType('transfer')" :class="form.type==='transfer' ? 'bg-sky-600 text-white' : 'bg-slate-100 dark:bg-slate-800'" class="px-3.5 py-1.5 rounded-xl text-sm font-semibold">⇄ Transfer</button>
+      <span x-show="editingId" class="ml-auto text-xs font-semibold text-amber-600">Editing #<span x-text="editingId"></span> <button @click="resetForm()" class="underline ml-1">Cancel</button></span>
+    </div>
+
+    <form @submit.prevent="saveTx" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
+      <div>
+        <label class="text-xs text-slate-500">Date</label>
+        <input type="date" x-model="form.date" required class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm" />
+      </div>
+      <div>
+        <label class="text-xs text-slate-500">Amount (Rs.)</label>
+        <input type="number" step="0.01" min="0.01" x-model="form.amount" required placeholder="0" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm font-semibold" />
+      </div>
+      <div>
+        <label class="text-xs text-slate-500" x-text="form.type==='transfer' ? 'From Account' : 'Account'"></label>
+        <select x-model="form.account_id" required class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm">
+          <template x-for="a in accounts" :key="a.id"><option :value="a.id" x-text="a.name"></option></template>
+        </select>
+      </div>
+      <div x-show="form.type==='transfer'">
+        <label class="text-xs text-slate-500">To Account</label>
+        <select x-model="form.to_account_id" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm">
+          <option value="">Select...</option>
+          <template x-for="a in accounts" :key="'t'+a.id"><option :value="a.id" x-text="a.name"></option></template>
+        </select>
+      </div>
+      <div x-show="form.type!=='transfer'">
+        <label class="text-xs text-slate-500">Category</label>
+        <select x-model="form.category_id" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm">
+          <template x-for="c in filteredCategories" :key="c.id"><option :value="c.id" x-text="c.name"></option></template>
+        </select>
+      </div>
+      <div>
+        <label class="text-xs text-slate-500">Tag</label>
+        <select x-model="form.ledger_tag" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm">
+          <option value="personal">Personal</option>
+          <option value="other">Other / Business</option>
+        </select>
+      </div>
+      <div class="flex items-end">
+        <button type="submit" class="w-full py-2 px-4 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-sm font-semibold shadow-sm">
+          <span x-text="editingId ? 'Update' : 'Save Entry'"></span>
+        </button>
+      </div>
+      <div class="sm:col-span-2 lg:col-span-3">
+        <input type="text" x-model="form.description" placeholder="Note / description (English or Urdu)" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm urdu-text" />
+      </div>
+      <div class="flex items-center gap-2 lg:col-span-2">
+        <label class="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
+          <input type="checkbox" x-model="form.is_recurring" class="rounded" />
+          <span>Recurring</span>
+        </label>
+        <select x-show="form.is_recurring" x-model="form.recurring_frequency" class="px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs">
+          <option value="monthly">Monthly</option>
+          <option value="weekly">Weekly</option>
+          <option value="yearly">Yearly</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-[11px] text-slate-500 cursor-pointer">
+          Receipt (optional)
+          <input type="file" accept="image/*,.pdf" @change="receiptFile = $event.target.files[0]" class="w-full text-[11px]" />
+        </label>
+      </div>
+    </form>
+  </div>
+
+  <!-- Filters -->
+  <div class="bg-white dark:bg-slate-900 rounded-2xl p-3.5 border border-slate-200 dark:border-slate-800 flex flex-wrap gap-2 items-end">
+    <div><label class="block text-[11px] text-slate-500">From</label><input type="date" x-model="filters.date_from" class="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent text-xs" /></div>
+    <div><label class="block text-[11px] text-slate-500">To</label><input type="date" x-model="filters.date_to" class="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent text-xs" /></div>
+    <div>
+      <label class="block text-[11px] text-slate-500">Type</label>
+      <select x-model="filters.type" class="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs">
+        <option value="">All</option><option value="expense">Expense</option><option value="income">Income</option><option value="transfer">Transfer</option>
+      </select>
+    </div>
+    <div>
+      <label class="block text-[11px] text-slate-500">Account</label>
+      <select x-model="filters.account_id" class="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs">
+        <option value="">All</option>
+        <template x-for="a in accounts" :key="'fa'+a.id"><option :value="a.id" x-text="a.name"></option></template>
+      </select>
+    </div>
+    <div>
+      <label class="block text-[11px] text-slate-500">Tag</label>
+      <select x-model="filters.ledger_tag" class="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs">
+        <option value="">All</option><option value="personal">Personal</option><option value="other">Other</option>
+      </select>
+    </div>
+    <div class="flex-1 min-w-[140px]">
+      <label class="block text-[11px] text-slate-500">Search note</label>
+      <input type="text" x-model="filters.search" @keyup.enter="load()" placeholder="Search..." class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent text-xs" />
+    </div>
+    <button @click="load()" class="px-4 py-1.5 rounded-lg bg-slate-800 dark:bg-slate-700 text-white text-xs font-semibold">Apply</button>
+    <button @click="clearFilters()" class="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs">Reset</button>
+  </div>
+
+  <!-- Summary Strip -->
+  <div class="grid grid-cols-3 gap-3 text-center">
+    <div class="bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 rounded-xl p-2.5">
+      <div class="text-[11px] text-emerald-700 dark:text-emerald-400">Income</div>
+      <div class="font-bold text-emerald-700 dark:text-emerald-300" x-text="fmt(summary.total_income)"></div>
+    </div>
+    <div class="bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900 rounded-xl p-2.5">
+      <div class="text-[11px] text-rose-700 dark:text-rose-400">Expense</div>
+      <div class="font-bold text-rose-700 dark:text-rose-300" x-text="fmt(summary.total_expense)"></div>
+    </div>
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-2.5">
+      <div class="text-[11px] text-slate-500">Net</div>
+      <div class="font-bold" :class="summary.net >= 0 ? 'text-emerald-600' : 'text-rose-600'" x-text="fmt(summary.net)"></div>
+    </div>
+  </div>
+
+  <!-- Grouped by Date List -->
+  <div class="space-y-3">
+    <template x-for="group in groupedByDate" :key="group.date">
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm">
+        <div class="px-4 py-2 bg-slate-50 dark:bg-slate-800/60 flex items-center justify-between text-xs font-semibold">
+          <span x-text="fdate(group.date)"></span>
+          <span class="space-x-3">
+            <span class="text-emerald-600" x-show="group.income > 0">+ <span x-text="fmt(group.income, false)"></span></span>
+            <span class="text-rose-600" x-show="group.expense > 0">− <span x-text="fmt(group.expense, false)"></span></span>
+          </span>
+        </div>
+        <div class="divide-y divide-slate-100 dark:divide-slate-800">
+          <template x-for="tx in group.items" :key="tx.id">
+            <div class="px-4 py-2.5 flex items-center justify-between gap-3 text-sm hover:bg-slate-50 dark:hover:bg-slate-800/30">
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="font-semibold" x-text="tx.type==='transfer' ? (tx.account_name + ' → ' + tx.to_account_name) : (tx.category_name || tx.type)"></span>
+                  <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300" x-text="tx.ledger_tag"></span>
+                  <span x-show="tx.is_recurring" class="text-[10px] px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700">↻ <span x-text="tx.recurring_frequency"></span></span>
+                  <a x-show="tx.attachment_path" :href="'/api/receipts/' + tx.attachment_path" target="_blank" class="text-[11px] text-brand-700 hover:underline">📎 Receipt</a>
+                </div>
+                <div class="text-xs text-slate-500 urdu-text truncate">
+                  <span x-text="tx.account_name"></span>
+                  <span x-show="tx.description" x-text="' • ' + tx.description"></span>
+                </div>
+              </div>
+              <div class="font-bold shrink-0" :class="tx.type==='income' ? 'text-emerald-600' : (tx.type==='expense' ? 'text-rose-600' : 'text-sky-600')"
+                   x-text="(tx.type==='income' ? '+ ' : (tx.type==='expense' ? '− ' : '⇄ ')) + fmt(tx.amount)"></div>
+              <div class="flex items-center gap-1 shrink-0">
+                <button @click="editTx(tx)" class="p-1.5 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 text-xs" title="Edit">✏️</button>
+                <button @click="removeTx(tx)" class="p-1.5 rounded-lg hover:bg-rose-100 dark:hover:bg-rose-900/40 text-xs" title="Delete">🗑️</button>
+              </div>
+            </div>
+          </template>
+        </div>
+      </div>
+    </template>
+    <div x-show="!groupedByDate.length" class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-10 text-center text-sm text-slate-400">
+      No transactions found for the selected filters.
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function txPage() {
+  return {
+    accounts: [],
+    categories: [],
+    transactions: [],
+    summary: { total_income: 0, total_expense: 0, net: 0 },
+    editingId: null,
+    receiptFile: null,
+    form: { date: window.todayISO(), type: 'expense', amount: '', account_id: '', to_account_id: '', category_id: '', description: '', ledger_tag: 'personal', is_recurring: false, recurring_frequency: 'monthly' },
+    filters: { date_from: '', date_to: '', type: '', account_id: '', ledger_tag: '', search: '' },
+    fmt(v, s = true) { return window.formatMoney(v, s); },
+    fdate(d) { return window.formatDate(d); },
+    get filteredCategories() {
+      return this.categories.filter(c => c.type === this.form.type);
+    },
+    get groupedByDate() {
+      const map = {};
+      for (const tx of this.transactions) {
+        if (!map[tx.date]) map[tx.date] = { date: tx.date, items: [], income: 0, expense: 0 };
+        map[tx.date].items.push(tx);
+        if (tx.type === 'income') map[tx.date].income += Number(tx.amount);
+        if (tx.type === 'expense') map[tx.date].expense += Number(tx.amount);
+      }
+      return Object.values(map).sort((a, b) => b.date.localeCompare(a.date));
+    },
+    async initPage() {
+      const params = new URLSearchParams(window.location.search);
+      const addType = params.get('add');
+      if (['expense', 'income', 'transfer'].includes(addType)) this.form.type = addType;
+      const [accRes, catRes] = await Promise.all([
+        window.apiFetch('/api/accounts'),
+        window.apiFetch('/api/categories'),
+      ]);
+      this.accounts = accRes.accounts || [];
+      this.categories = catRes || [];
+      if (this.accounts.length) this.form.account_id = this.accounts[0].id;
+      this.pickDefaultCategory();
+      await this.load();
+    },
+    setFormType(t) {
+      this.form.type = t;
+      this.pickDefaultCategory();
+    },
+    pickDefaultCategory() {
+      const fc = this.filteredCategories;
+      this.form.category_id = fc.length ? fc[0].id : '';
+    },
+    async load() {
+      const qs = new URLSearchParams();
+      for (const [k, v] of Object.entries(this.filters)) { if (v) qs.set(k, v); }
+      const res = await window.apiFetch('/api/transactions?' + qs.toString());
+      this.transactions = res.transactions || [];
+      this.summary = res.summary || this.summary;
+    },
+    clearFilters() {
+      this.filters = { date_from: '', date_to: '', type: '', account_id: '', ledger_tag: '', search: '' };
+      this.load();
+    },
+    async saveTx() {
+      try {
+        const body = {
+          date: this.form.date,
+          type: this.form.type,
+          amount: Number(this.form.amount),
+          account_id: Number(this.form.account_id),
+          to_account_id: this.form.type === 'transfer' ? Number(this.form.to_account_id) : null,
+          category_id: this.form.type !== 'transfer' && this.form.category_id ? Number(this.form.category_id) : null,
+          description: this.form.description,
+          ledger_tag: this.form.ledger_tag,
+          is_recurring: this.form.is_recurring,
+          recurring_frequency: this.form.is_recurring ? this.form.recurring_frequency : '',
+        };
+        let res;
+        if (this.editingId) {
+          res = await window.apiFetch('/api/transactions/' + this.editingId, { method: 'PUT', body });
+          window.toast('Transaction updated!');
+        } else {
+          res = await window.apiFetch('/api/transactions', { method: 'POST', body });
+          if (this.receiptFile && res.transaction?.id) {
+            const fd = new FormData();
+            fd.append('file', this.receiptFile);
+            await window.apiFetch('/api/transactions/' + res.transaction.id + '/receipt', { method: 'POST', body: fd });
+          }
+          window.toast(res.warning || 'Transaction saved!', res.warning ? 'warning' : 'success');
+        }
+        this.resetForm();
+        await this.load();
+      } catch (e) {
+        window.toast(e.message, 'error');
+      }
+    },
+    editTx(tx) {
+      this.editingId = tx.id;
+      this.form = {
+        date: tx.date,
+        type: tx.type,
+        amount: tx.amount,
+        account_id: tx.account_id,
+        to_account_id: tx.to_account_id || '',
+        category_id: tx.category_id || '',
+        description: tx.description || '',
+        ledger_tag: tx.ledger_tag,
+        is_recurring: tx.is_recurring,
+        recurring_frequency: tx.recurring_frequency || 'monthly',
+      };
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    resetForm() {
+      this.editingId = null;
+      this.receiptFile = null;
+      this.form.amount = '';
+      this.form.description = '';
+      this.form.is_recurring = false;
+      this.form.date = window.todayISO();
+    },
+    async removeTx(tx) {
+      const ok = await window.confirmAction(`Delete ${tx.type} of ${this.fmt(tx.amount)} on ${this.fdate(tx.date)}?`, 'Delete Transaction');
+      if (!ok) return;
+      try {
+        await window.apiFetch('/api/transactions/' + tx.id, { method: 'DELETE' });
+        window.toast('Transaction deleted.');
+        await this.load();
+      } catch (e) {
+        window.toast(e.message, 'error');
+      }
+    }
+  };
+}
+</script>
+{% endblock %}

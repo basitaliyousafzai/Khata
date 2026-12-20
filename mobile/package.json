@@ -1,0 +1,26 @@
+{
+  "name": "khata-mobile",
+  "version": "1.0.0",
+  "description": "Offline-first Android Khata Ledger App with Supabase Online Sync",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "android:sync": "npx cap sync android",
+    "android:open": "npx cap open android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.2.0",
+    "@capacitor/app": "^6.0.2",
+    "@capacitor/core": "^6.2.0",
+    "@capacitor/network": "^6.0.3",
+    "@supabase/supabase-js": "^2.47.10",
+    "idb": "^8.0.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.2.0",
+    "vite": "^6.0.3"
+  }
+}

@@ -1,0 +1,259 @@
+{% extends "base.html" %}
+{% block title %}Payment Accounts — {{ business_name }}{% endblock %}
+{% block page_heading %}Payment Accounts & Categories{% endblock %}
+
+{% block content %}
+<div x-data="accountsPage()" x-init="initPage()" class="space-y-5">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <div class="text-xs text-slate-500">Total Balance Across Active Accounts</div>
+      <div class="text-2xl font-bold text-teal-700 dark:text-teal-400" x-text="fmt(totalBalance)"></div>
+    </div>
+    <button @click="openAccountModal()" class="px-4 py-2 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-sm font-semibold">+ Add Account</button>
+  </div>
+
+  <!-- Account Cards -->
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+    <template x-for="acc in accounts" :key="acc.id">
+      <div @click="selectAccount(acc)"
+           :class="selectedAccount && selectedAccount.id === acc.id ? 'border-brand-600 ring-2 ring-brand-500/30' : 'border-slate-200 dark:border-slate-800'"
+           class="bg-white dark:bg-slate-900 rounded-2xl p-4 border cursor-pointer transition shadow-sm">
+        <div class="flex items-center justify-between">
+          <span class="text-xs uppercase font-semibold text-slate-500" x-text="acc.type"></span>
+          <span x-show="!acc.is_active" class="text-[10px] px-1.5 py-0.5 rounded bg-slate-200 text-slate-600">Inactive</span>
+        </div>
+        <div class="font-bold text-lg mt-1" x-text="acc.name"></div>
+        <div class="text-xs text-slate-400 truncate" x-text="acc.account_number || 'No number'"></div>
+        <div class="mt-2 text-xl font-extrabold" :class="acc.balance < 0 ? 'text-rose-600' : 'text-emerald-600'" x-text="fmt(acc.balance)"></div>
+        <div class="mt-3 flex gap-1.5 text-[11px]" @click.stop>
+          <button @click="editAccount(acc)" class="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800">Edit</button>
+          <button @click="openReconcile(acc)" class="px-2 py-1 rounded-lg bg-amber-100 text-amber-800">Reconcile</button>
+          <button @click="deleteAccount(acc)" class="px-2 py-1 rounded-lg bg-rose-50 text-rose-600">Remove</button>
+        </div>
+      </div>
+    </template>
+  </div>
+
+  <!-- Selected Account Ledger -->
+  <div x-show="selectedAccount" x-cloak class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+    <div class="p-4 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h3 class="font-bold text-lg" x-text="selectedAccount ? (selectedAccount.name + ' — Account Ledger') : ''"></h3>
+        <div class="text-xs text-slate-500">Closing Balance: <strong x-text="ledger.closing_label"></strong></div>
+      </div>
+      <div class="no-print flex flex-wrap items-center gap-2">
+        <input type="date" x-model="dateFrom" class="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent text-xs" />
+        <input type="date" x-model="dateTo" class="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent text-xs" />
+        <button @click="loadLedger()" class="px-3 py-1.5 rounded-lg bg-slate-800 text-white text-xs font-semibold">Filter</button>
+        <a :href="selectedAccount ? (`/api/accounts/${selectedAccount.id}/pdf?date_from=${dateFrom}&date_to=${dateTo}`) : '#'" class="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-semibold">📄 PDF</a>
+      </div>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="ledger-table w-full text-sm text-left">
+        <thead class="bg-brand-700 text-white">
+          <tr>
+            <th class="px-3 py-2">Date</th>
+            <th class="px-3 py-2">Particulars</th>
+            <th class="px-3 py-2">Ref</th>
+            <th class="px-3 py-2 text-right">Debit (Out)</th>
+            <th class="px-3 py-2 text-right">Credit (In)</th>
+            <th class="px-3 py-2 text-right">Balance</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+          <template x-for="(r, i) in (ledger.rows||[])" :key="i">
+            <tr :class="r.is_opening ? 'bg-slate-50 dark:bg-slate-800/40 font-semibold' : ''">
+              <td class="px-3 py-2 text-xs whitespace-nowrap" x-text="r.date ? fdate(r.date) : '-'"></td>
+              <td class="px-3 py-2 urdu-text" x-text="r.particulars"></td>
+              <td class="px-3 py-2 text-xs text-slate-500 whitespace-nowrap" x-text="r.ref_no"></td>
+              <td class="px-3 py-2 text-right text-rose-600 whitespace-nowrap" x-text="r.debit > 0 ? fmt(r.debit, false) : ''"></td>
+              <td class="px-3 py-2 text-right text-emerald-600 whitespace-nowrap" x-text="r.credit > 0 ? fmt(r.credit, false) : ''"></td>
+              <td class="px-3 py-2 text-right font-bold whitespace-nowrap" x-text="r.running_label"></td>
+            </tr>
+          </template>
+        </tbody>
+        <tfoot class="bg-slate-100 dark:bg-slate-800 font-bold text-sm">
+          <tr>
+            <td colspan="3" class="px-3 py-2">Totals / Closing</td>
+            <td class="px-3 py-2 text-right text-rose-600" x-text="fmt(ledger.total_debit, false)"></td>
+            <td class="px-3 py-2 text-right text-emerald-600" x-text="fmt(ledger.total_credit, false)"></td>
+            <td class="px-3 py-2 text-right" x-text="ledger.closing_label"></td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  </div>
+
+  <!-- Categories Manager -->
+  <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm">
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+      <h3 class="font-bold">Categories</h3>
+      <form @submit.prevent="addCategory()" class="flex gap-2">
+        <input x-model="newCat.name" required placeholder="New category..." class="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent text-xs" />
+        <select x-model="newCat.type" class="px-2 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs">
+          <option value="expense">Expense</option><option value="income">Income</option>
+        </select>
+        <button class="px-3 py-1.5 rounded-lg bg-brand-700 text-white text-xs font-semibold">+ Add</button>
+      </form>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      <template x-for="c in categories" :key="c.id">
+        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border"
+              :class="c.type==='expense' ? 'bg-rose-50 dark:bg-rose-950/30 border-rose-200 text-rose-700 dark:text-rose-300' : 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 text-emerald-700 dark:text-emerald-300'">
+          <span x-text="c.name"></span>
+          <button @click="deleteCategory(c)" class="hover:text-black dark:hover:text-white ml-1">×</button>
+        </span>
+      </template>
+    </div>
+  </div>
+
+  <!-- Add/Edit Account Modal -->
+  <div x-show="showAccModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+    <div @click.away="showAccModal=false" class="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-6 border border-slate-200 dark:border-slate-700">
+      <h3 class="text-lg font-bold mb-3" x-text="accForm.id ? 'Edit Account' : 'Add Payment Account'"></h3>
+      <form @submit.prevent="saveAccount()" class="space-y-3">
+        <div><label class="text-xs text-slate-500">Account Name *</label><input x-model="accForm.name" required class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm" /></div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="text-xs text-slate-500">Type</label>
+            <select x-model="accForm.type" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm">
+              <option value="cash">Cash</option><option value="bank">Bank</option><option value="wallet">Wallet (JazzCash/Easypaisa)</option><option value="other">Other</option>
+            </select>
+          </div>
+          <div><label class="text-xs text-slate-500">Opening Balance</label><input type="number" step="0.01" x-model="accForm.opening_balance" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm" /></div>
+        </div>
+        <div><label class="text-xs text-slate-500">Account Number (optional)</label><input x-model="accForm.account_number" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm" /></div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" @click="showAccModal=false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm">Cancel</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-brand-700 text-white text-sm font-semibold">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Reconcile Modal -->
+  <div x-show="showRecModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+    <div @click.away="showRecModal=false" class="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-6 border border-slate-200 dark:border-slate-700 space-y-3">
+      <h3 class="text-lg font-bold">Reconcile — <span x-text="recForm.name"></span></h3>
+      <div class="text-sm text-slate-500">Current Book Balance: <strong class="text-slate-900 dark:text-white" x-text="fmt(recForm.book_balance)"></strong></div>
+      <div>
+        <label class="text-xs text-slate-500">Actual Balance Counted</label>
+        <input type="number" step="0.01" x-model="recForm.actual_balance" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm font-bold" />
+      </div>
+      <div class="text-sm" x-show="recForm.actual_balance !== ''">
+        Difference: <strong :class="(Number(recForm.actual_balance) - recForm.book_balance) >= 0 ? 'text-emerald-600' : 'text-rose-600'"
+                            x-text="fmt(Number(recForm.actual_balance) - recForm.book_balance)"></strong>
+      </div>
+      <div><label class="text-xs text-slate-500">Note</label><input x-model="recForm.note" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm" /></div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button @click="showRecModal=false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm">Cancel</button>
+        <button @click="submitReconcile()" class="px-4 py-2 rounded-xl bg-amber-600 text-white text-sm font-semibold">Create Adjustment Entry</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function accountsPage() {
+  return {
+    accounts: [], totalBalance: 0, categories: [],
+    selectedAccount: null, ledger: { rows: [], closing_label: '' },
+    dateFrom: '', dateTo: '',
+    showAccModal: false, accForm: { id: null, name: '', type: 'cash', account_number: '', opening_balance: 0 },
+    showRecModal: false, recForm: { id: null, name: '', book_balance: 0, actual_balance: '', note: 'Balance reconciliation adjustment' },
+    newCat: { name: '', type: 'expense' },
+    fmt(v, s = true) { return window.formatMoney(v, s); },
+    fdate(d) { return window.formatDate(d); },
+    async initPage() {
+      await this.loadAll();
+      const qs = new URLSearchParams(window.location.search);
+      const id = qs.get('id');
+      const target = id ? this.accounts.find(a => a.id == id) : this.accounts[0];
+      if (target) await this.selectAccount(target);
+    },
+    async loadAll() {
+      const [accRes, catRes] = await Promise.all([
+        window.apiFetch('/api/accounts?include_inactive=true'),
+        window.apiFetch('/api/categories'),
+      ]);
+      this.accounts = accRes.accounts || [];
+      this.totalBalance = accRes.total_balance || 0;
+      this.categories = catRes || [];
+    },
+    async selectAccount(acc) {
+      this.selectedAccount = acc;
+      await this.loadLedger();
+    },
+    async loadLedger() {
+      if (!this.selectedAccount) return;
+      const qs = new URLSearchParams();
+      if (this.dateFrom) qs.set('date_from', this.dateFrom);
+      if (this.dateTo) qs.set('date_to', this.dateTo);
+      this.ledger = await window.apiFetch(`/api/accounts/${this.selectedAccount.id}/ledger` + (qs.toString() ? '?' + qs.toString() : ''));
+    },
+    openAccountModal() {
+      this.accForm = { id: null, name: '', type: 'cash', account_number: '', opening_balance: 0 };
+      this.showAccModal = true;
+    },
+    editAccount(acc) {
+      this.accForm = { id: acc.id, name: acc.name, type: acc.type, account_number: acc.account_number, opening_balance: acc.opening_balance };
+      this.showAccModal = true;
+    },
+    async saveAccount() {
+      try {
+        const body = { name: this.accForm.name, type: this.accForm.type, account_number: this.accForm.account_number, opening_balance: Number(this.accForm.opening_balance || 0) };
+        if (this.accForm.id) await window.apiFetch('/api/accounts/' + this.accForm.id, { method: 'PUT', body });
+        else await window.apiFetch('/api/accounts', { method: 'POST', body });
+        window.toast('Account saved!');
+        this.showAccModal = false;
+        await this.loadAll();
+        if (this.selectedAccount) await this.loadLedger();
+      } catch (e) { window.toast(e.message, 'error'); }
+    },
+    async deleteAccount(acc) {
+      const ok = await window.confirmAction(`Remove account "${acc.name}"? If it has history, it will be deactivated.`, 'Remove Account');
+      if (!ok) return;
+      try {
+        const res = await window.apiFetch('/api/accounts/' + acc.id, { method: 'DELETE' });
+        window.toast(res.message);
+        await this.loadAll();
+      } catch (e) { window.toast(e.message, 'error'); }
+    },
+    openReconcile(acc) {
+      this.recForm = { id: acc.id, name: acc.name, book_balance: acc.balance, actual_balance: acc.balance, note: 'Balance reconciliation adjustment' };
+      this.showRecModal = true;
+    },
+    async submitReconcile() {
+      try {
+        const res = await window.apiFetch(`/api/accounts/${this.recForm.id}/reconcile`, {
+          method: 'POST',
+          body: { actual_balance: Number(this.recForm.actual_balance), note: this.recForm.note }
+        });
+        window.toast(res.message || `Reconciled! New balance: ${this.fmt(res.new_balance)}`);
+        this.showRecModal = false;
+        await this.loadAll();
+        await this.loadLedger();
+      } catch (e) { window.toast(e.message, 'error'); }
+    },
+    async addCategory() {
+      try {
+        await window.apiFetch('/api/categories', { method: 'POST', body: this.newCat });
+        this.newCat.name = '';
+        window.toast('Category added!');
+        await this.loadAll();
+      } catch (e) { window.toast(e.message, 'error'); }
+    },
+    async deleteCategory(c) {
+      const ok = await window.confirmAction(`Remove category "${c.name}"?`, 'Remove Category');
+      if (!ok) return;
+      try {
+        const res = await window.apiFetch('/api/categories/' + c.id, { method: 'DELETE' });
+        window.toast(res.message);
+        await this.loadAll();
+      } catch (e) { window.toast(e.message, 'error'); }
+    }
+  };
+}
+</script>
+{% endblock %}

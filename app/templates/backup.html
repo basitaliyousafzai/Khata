@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% block title %}Backup & Restore — {{ business_name }}{% endblock %}
+{% block page_heading %}Backup, Integrity Check & Restore{% endblock %}
+
+{% block content %}
+<div x-data="backupPage()" x-init="load()" class="space-y-5">
+  <div x-show="info.needs_warning" x-cloak class="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-900/30 border border-amber-300 text-amber-900 dark:text-amber-100 text-sm">
+    ⚠️ No verified backup has been created in the last 7 days. Click <strong>Create Backup Now</strong> below!
+  </div>
+
+  <!-- Action Strip -->
+  <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-2">
+      <div class="text-xs font-semibold uppercase text-slate-500">Live Database Status</div>
+      <div class="text-lg font-bold" :class="info.live_db_integrity_ok ? 'text-emerald-600' : 'text-rose-600'"
+           x-text="info.live_db_integrity_ok ? '✓ Integrity OK' : '✕ Integrity Issue'"></div>
+      <div class="text-xs text-slate-500 break-all">Primary: <code x-text="info.backup_dir"></code></div>
+      <div class="text-xs text-slate-500 break-all">Second Copy: <code x-text="info.second_backup_dir || 'Not configured'"></code></div>
+    </div>
+
+    <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-center gap-2.5">
+      <button @click="createNow()" :disabled="busy" class="w-full py-2.5 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-sm font-semibold shadow disabled:opacity-60">
+        <span x-text="busy ? 'Backing up...' : '💾 Create Backup Now'"></span>
+      </button>
+      <a href="/api/backup/export-all-excel" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold text-center">📊 Export Everything to Excel</a>
+    </div>
+
+    <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-2">
+      <div class="text-sm font-bold">Restore from Upload (.db / .zip)</div>
+      <input type="file" accept=".db,.zip" @change="uploadFile = $event.target.files[0]" class="w-full text-xs" />
+      <input type="password" x-model="uploadZipPass" placeholder="ZIP password (if encrypted)" class="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent text-xs" />
+      <button @click="openRestoreUpload()" :disabled="!uploadFile" class="w-full py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold disabled:opacity-50">Upload & Restore</button>
+    </div>
+  </div>
+
+  <!-- History Table -->
+  <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-x-auto">
+    <div class="p-4 border-b border-slate-100 dark:border-slate-800 font-bold">Backup History</div>
+    <table class="ledger-table w-full text-sm text-left">
+      <thead class="bg-slate-50 dark:bg-slate-800">
+        <tr>
+          <th class="px-4 py-2.5">File Name</th>
+          <th class="px-4 py-2.5">Type</th>
+          <th class="px-4 py-2.5">Date</th>
+          <th class="px-4 py-2.5 text-right">Size</th>
+          <th class="px-4 py-2.5">Integrity</th>
+          <th class="px-4 py-2.5">2nd Copy</th>
+          <th class="px-4 py-2.5 text-right">Actions</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+        <template x-for="b in (info.backups||[])" :key="b.id">
+          <tr>
+            <td class="px-4 py-2.5 font-mono text-xs" x-text="b.file_name"></td>
+            <td class="px-4 py-2.5 text-xs uppercase" x-text="b.type"></td>
+            <td class="px-4 py-2.5 text-xs whitespace-nowrap" x-text="b.created_at"></td>
+            <td class="px-4 py-2.5 text-xs text-right whitespace-nowrap" x-text="(b.size_bytes/1024).toFixed(1) + ' KB'"></td>
+            <td class="px-4 py-2.5 text-xs"><span :class="b.integrity_ok ? 'text-emerald-600 font-semibold' : 'text-rose-600 font-semibold'" x-text="b.integrity_ok ? '✓ OK' : '✕ FAIL'"></span></td>
+            <td class="px-4 py-2.5 text-xs text-slate-500" x-text="b.second_copy_path ? (b.second_copy_path.startsWith('ERROR') ? '⚠ Failed' : '✓ Synced') : '-'"></td>
+            <td class="px-4 py-2.5 text-right whitespace-nowrap space-x-1">
+              <a :href="'/api/backup/'+b.id+'/download'" class="px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 text-xs font-medium">Download</a>
+              <button @click="openRestoreId(b)" class="px-2 py-1 rounded bg-amber-100 text-amber-800 text-xs font-medium">Restore</button>
+              <button @click="deleteBackup(b)" class="px-2 py-1 rounded bg-rose-50 text-rose-600 text-xs font-medium">Delete</button>
+            </td>
+          </tr>
+        </template>
+      </tbody>
+    </table>
+    <div x-show="!(info.backups||[]).length" class="p-8 text-center text-xs text-slate-400">No backups created yet.</div>
+  </div>
+
+  <!-- Password Confirm Restore Modal -->
+  <div x-show="restoreModal.open" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+    <div @click.away="restoreModal.open=false" class="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-6 border border-slate-200 dark:border-slate-700 space-y-3">
+      <h3 class="text-lg font-bold">Confirm Restore</h3>
+      <p class="text-xs text-slate-600 dark:text-slate-300">
+        A safety backup of your current database will be created automatically before restoring. Enter your login password to confirm.
+      </p>
+      <input type="password" x-model="restoreModal.password" placeholder="Your login password" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm" />
+      <div class="flex justify-end gap-2">
+        <button @click="restoreModal.open=false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm">Cancel</button>
+        <button @click="executeRestore()" class="px-4 py-2 rounded-xl bg-amber-600 text-white text-sm font-semibold">Confirm Restore</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function backupPage() {
+  return {
+    info: { backups: [] },
+    busy: false,
+    uploadFile: null,
+    uploadZipPass: '',
+    restoreModal: { open: false, mode: '', backupId: null, password: '' },
+    async load() {
+      this.info = await window.apiFetch('/api/backup/list');
+    },
+    async createNow() {
+      this.busy = true;
+      try {
+        const res = await window.apiFetch('/api/backup/create', { method: 'POST' });
+        const b = res.backup;
+        window.toast(`Backup created: ${b.file_name} (Integrity: ${b.integrity_ok ? 'OK' : 'FAIL'})`, b.integrity_ok ? 'success' : 'warning');
+        await this.load();
+      } catch (e) { window.toast(e.message, 'error'); }
+      finally { this.busy = false; }
+    },
+    openRestoreId(b) {
+      this.restoreModal = { open: true, mode: 'id', backupId: b.id, password: '' };
+    },
+    openRestoreUpload() {
+      if (!this.uploadFile) return;
+      this.restoreModal = { open: true, mode: 'upload', backupId: null, password: '' };
+    },
+    async executeRestore() {
+      try {
+        let res;
+        if (this.restoreModal.mode === 'id') {
+          res = await window.apiFetch(`/api/backup/${this.restoreModal.backupId}/restore?zip_password=${encodeURIComponent(this.uploadZipPass)}`, {
+            method: 'POST', body: { password: this.restoreModal.password }
+          });
+        } else {
+          const fd = new FormData();
+          fd.append('password', this.restoreModal.password);
+          fd.append('zip_password', this.uploadZipPass);
+          fd.append('file', this.uploadFile);
+          res = await window.apiFetch('/api/backup/restore-upload', { method: 'POST', body: fd });
+        }
+        window.toast(res.message);
+        setTimeout(() => window.location.href = '/login', 1200);
+      } catch (e) { window.toast(e.message, 'error'); }
+    },
+    async deleteBackup(b) {
+      const ok = await window.confirmAction(`Delete backup "${b.file_name}"?`, 'Delete Backup');
+      if (!ok) return;
+      await window.apiFetch('/api/backup/' + b.id, { method: 'DELETE' });
+      window.toast('Backup deleted.');
+      await this.load();
+    }
+  };
+}
+</script>
+{% endblock %}

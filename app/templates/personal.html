@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block title %}Personal & Budgets — {{ business_name }}{% endblock %}
+{% block page_heading %}Personal Accounts, Net Worth & Monthly Budgets{% endblock %}
+
+{% block content %}
+<div x-data="personalPage()" x-init="load()" class="space-y-5">
+  <!-- Month selector -->
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <h2 class="text-lg font-bold" x-text="'Summary for ' + (data.month_label || '')"></h2>
+    <div class="flex items-center gap-2">
+      <select x-model="month" @change="load()" class="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm">
+        <template x-for="(m, i) in months" :key="i"><option :value="i+1" x-text="m"></option></template>
+      </select>
+      <input type="number" x-model="year" @change="load()" class="w-24 px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm" />
+    </div>
+  </div>
+
+  <!-- KPI Cards -->
+  <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm">
+      <div class="text-xs text-slate-500">Personal Income (Month)</div>
+      <div class="text-xl font-bold text-emerald-600 mt-1" x-text="fmt(data.month_income)"></div>
+      <div class="text-[11px] text-slate-400">All-time: <span x-text="fmt(data.all_time_income)"></span></div>
+    </div>
+    <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm">
+      <div class="text-xs text-slate-500">Personal Expense (Month)</div>
+      <div class="text-xl font-bold text-rose-600 mt-1" x-text="fmt(data.month_expense)"></div>
+      <div class="text-[11px] text-slate-400">All-time: <span x-text="fmt(data.all_time_expense)"></span></div>
+    </div>
+    <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm">
+      <div class="text-xs text-slate-500">Personal Savings (Month)</div>
+      <div class="text-xl font-bold mt-1" :class="data.month_savings >= 0 ? 'text-teal-700 dark:text-teal-400' : 'text-rose-600'" x-text="fmt(data.month_savings)"></div>
+      <div class="text-[11px] text-slate-400">All-time: <span x-text="fmt(data.all_time_savings)"></span></div>
+    </div>
+    <div class="bg-gradient-to-br from-brand-700 to-teal-900 text-white rounded-2xl p-4 shadow-sm">
+      <div class="text-xs text-teal-100">Net Worth</div>
+      <div class="text-2xl font-extrabold mt-1" x-text="fmt(data.net_worth)"></div>
+      <div class="text-[11px] text-teal-100/90 mt-1">Accounts + To Get − To Give</div>
+    </div>
+  </div>
+
+  <!-- Net Worth Breakdown -->
+  <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 flex flex-wrap gap-6 text-sm">
+    <div><span class="text-slate-500">Total Accounts:</span> <strong x-text="fmt(data.total_accounts)"></strong></div>
+    <div><span class="text-emerald-600">+ Total You Will GET:</span> <strong class="text-emerald-600" x-text="fmt(data.total_to_get)"></strong></div>
+    <div><span class="text-rose-600">− Total You Will GIVE:</span> <strong class="text-rose-600" x-text="fmt(data.total_to_give)"></strong></div>
+    <div class="ml-auto"><span class="text-slate-500">= Net Worth:</span> <strong class="text-brand-700 dark:text-brand-400" x-text="fmt(data.net_worth)"></strong></div>
+  </div>
+
+  <!-- Monthly Category Budgets -->
+  <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
+    <h3 class="font-bold text-base mb-1">Monthly Expense Budgets</h3>
+    <p class="text-xs text-slate-500 mb-4">Set monthly limits per category. Warnings trigger at 80% and 100% used.</p>
+    <div class="space-y-3">
+      <template x-for="b in (data.budgets||[])" :key="b.category_id">
+        <div class="p-3 rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/30">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-sm mb-1.5">
+            <div class="flex items-center gap-2 font-semibold">
+              <span x-text="b.category_name"></span>
+              <span x-show="b.alert==='warn'" class="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">⚠️ 80%+ Used</span>
+              <span x-show="b.alert==='over'" class="text-[10px] px-1.5 py-0.5 rounded bg-rose-100 text-rose-700">🚨 Over Budget!</span>
+            </div>
+            <div class="flex items-center gap-2 text-xs">
+              <span>Spent: <strong x-text="fmt(b.spent)"></strong></span>
+              <span class="text-slate-400">/</span>
+              <input type="number" min="0" step="100" :value="b.monthly_budget" @change="saveBudget(b.category_id, $event.target.value)"
+                     class="w-24 px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-right font-semibold" placeholder="Limit" />
+            </div>
+          </div>
+          <div class="w-full h-2.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden" x-show="b.monthly_budget > 0">
+            <div class="h-full rounded-full transition-all"
+                 :class="b.alert==='over' ? 'bg-rose-600' : (b.alert==='warn' ? 'bg-amber-500' : 'bg-emerald-600')"
+                 :style="'width:' + Math.min(100, b.percent) + '%'"></div>
+          </div>
+          <div class="text-[11px] text-slate-500 mt-1" x-show="b.monthly_budget > 0" x-text="b.percent + '% used'"></div>
+        </div>
+      </template>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function personalPage() {
+  const now = new Date();
+  return {
+    year: now.getFullYear(),
+    month: now.getMonth() + 1,
+    months: ['January','February','March','April','May','June','July','August','September','October','November','December'],
+    data: { budgets: [] },
+    fmt(v) { return window.formatMoney(v); },
+    async load() {
+      this.data = await window.apiFetch(`/api/personal/summary?year=${this.year}&month=${this.month}`);
+    },
+    async saveBudget(catId, val) {
+      try {
+        await window.apiFetch('/api/categories/' + catId, { method: 'PUT', body: { monthly_budget: Number(val || 0) } });
+        window.toast('Budget updated!');
+        await this.load();
+      } catch (e) { window.toast(e.message, 'error'); }
+    }
+  };
+}
+</script>
+{% endblock %}

@@ -1,0 +1,294 @@
+{% extends "base.html" %}
+{% block title %}Reports — {{ business_name }}{% endblock %}
+{% block page_heading %}Reports & Exports{% endblock %}
+
+{% block content %}
+<div x-data="reportsPage()" x-init="initPage()" class="space-y-4">
+  <!-- Report Controls -->
+  <div class="no-print bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <div>
+        <label class="text-xs text-slate-500">Report Type</label>
+        <select x-model="reportType" @change="runReport()" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-medium">
+          <option value="daily">1. Daily Report</option>
+          <option value="weekly">2. Weekly Report</option>
+          <option value="monthly">3. Monthly Report</option>
+          <option value="yearly">4. Yearly Report</option>
+          <option value="custom">5. Custom Date Range</option>
+          <option value="category">6. Category-Wise Report</option>
+          <option value="account">7. Account-Wise Report</option>
+          <option value="person_khata">8. Person-Wise Khata</option>
+          <option value="receivable">9. Receivable (Who Owes Me)</option>
+          <option value="payable">10. Payable (Whom I Owe)</option>
+          <option value="payments_received">11. Payments Received</option>
+          <option value="payments_given">12. Payments Given</option>
+          <option value="overdue">13. Overdue Report</option>
+          <option value="day_book">14. Day Book / Cash Book</option>
+          <option value="trial_balance">15. Trial Balance Summary</option>
+        </select>
+      </div>
+      <div x-show="['daily','day_book'].includes(reportType)">
+        <label class="text-xs text-slate-500">Date</label>
+        <input type="date" x-model="targetDate" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm" />
+      </div>
+      <div x-show="['monthly','yearly'].includes(reportType)">
+        <label class="text-xs text-slate-500">Year</label>
+        <input type="number" x-model="year" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm" />
+      </div>
+      <div x-show="reportType==='monthly'">
+        <label class="text-xs text-slate-500">Month</label>
+        <select x-model="month" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm">
+          <template x-for="(m,i) in months" :key="i"><option :value="i+1" x-text="m"></option></template>
+        </select>
+      </div>
+      <div x-show="['weekly','custom','category','account','person_khata','payments_received','payments_given'].includes(reportType)">
+        <label class="text-xs text-slate-500">From Date</label>
+        <input type="date" x-model="dateFrom" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm" />
+      </div>
+      <div x-show="['weekly','custom','category','account','person_khata','payments_received','payments_given'].includes(reportType)">
+        <label class="text-xs text-slate-500">To Date</label>
+        <input type="date" x-model="dateTo" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm" />
+      </div>
+      <div x-show="['account','payments_received','payments_given'].includes(reportType)">
+        <label class="text-xs text-slate-500">Account (optional)</label>
+        <select x-model="accountId" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm">
+          <option value="">All Accounts</option>
+          <template x-for="a in accounts" :key="a.id"><option :value="a.id" x-text="a.name"></option></template>
+        </select>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap gap-2 items-center pt-1">
+      <button @click="runReport()" class="px-5 py-2 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-sm font-semibold">Generate Report</button>
+      <div class="ml-auto flex flex-wrap gap-2">
+        <a :href="exportUrl('pdf')" class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold">📄 PDF</a>
+        <a :href="exportUrl('xlsx')" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">📊 Excel (.xlsx)</a>
+        <a :href="exportUrl('csv')" class="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold">📑 CSV</a>
+        <button onclick="window.print()" class="px-3.5 py-2 rounded-xl bg-slate-700 hover:bg-slate-800 text-white text-xs font-semibold">🖨️ Print</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Report Output -->
+  <div x-show="report" x-cloak class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden print-card">
+    <div class="p-4 border-b border-slate-100 dark:border-slate-800">
+      <h2 class="text-xl font-bold text-slate-900 dark:text-white" x-text="report?.title"></h2>
+      <div class="text-xs text-slate-500 mt-0.5" x-show="report?.date_from || report?.date_to">
+        <span x-show="report?.date_from">From: <strong x-text="fdate(report?.date_from)"></strong></span>
+        <span x-show="report?.date_to" class="ml-2">To: <strong x-text="fdate(report?.date_to)"></strong></span>
+      </div>
+    </div>
+
+    <!-- Monthly comparison strip -->
+    <div x-show="report?.comparison" class="px-4 py-3 bg-slate-50 dark:bg-slate-800/40 border-b border-slate-100 dark:border-slate-800 text-xs flex flex-wrap gap-4">
+      <span>Compared to <strong x-text="report?.comparison?.prev_month"></strong>:</span>
+      <span>Prev Income: <strong x-text="fmt(report?.comparison?.prev_income)"></strong></span>
+      <span>Prev Expense: <strong x-text="fmt(report?.comparison?.prev_expense)"></strong></span>
+      <span>Prev Savings: <strong x-text="fmt(report?.comparison?.prev_savings)"></strong></span>
+    </div>
+
+    <!-- Movement reports (daily, day_book, weekly, monthly, custom, category) -->
+    <template x-if="report && ['daily','day_book','weekly','monthly','custom','category'].includes(report.report_type)">
+      <div class="p-4 space-y-4">
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+          <div class="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30"><div class="text-xs text-emerald-700">Income</div><div class="font-bold text-emerald-700" x-text="fmt(report.summary.total_income)"></div></div>
+          <div class="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/30"><div class="text-xs text-rose-700">Expense</div><div class="font-bold text-rose-700" x-text="fmt(report.summary.total_expense)"></div></div>
+          <div class="p-3 rounded-xl bg-teal-50 dark:bg-teal-950/30"><div class="text-xs text-teal-700">Savings</div><div class="font-bold text-teal-700" x-text="fmt(report.summary.savings)"></div></div>
+          <div class="p-3 rounded-xl bg-slate-100 dark:bg-slate-800"><div class="text-xs text-slate-600 dark:text-slate-300">Total In / Out</div><div class="font-bold text-xs mt-1"><span class="text-emerald-600" x-text="fmt(report.summary.total_cash_in, false)"></span> / <span class="text-rose-600" x-text="fmt(report.summary.total_cash_out, false)"></span></div></div>
+        </div>
+        <div x-show="report.report_type==='category'" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <h4 class="font-bold text-sm mb-2 text-rose-600">Expense by Category</h4>
+            <table class="w-full text-sm border border-slate-200 dark:border-slate-800">
+              <template x-for="c in report.category_expense" :key="c.category"><tr class="border-b dark:border-slate-800"><td class="px-3 py-1.5" x-text="c.category"></td><td class="px-3 py-1.5 text-right font-semibold" x-text="fmt(c.amount)"></td></tr></template>
+            </table>
+          </div>
+          <div>
+            <h4 class="font-bold text-sm mb-2 text-emerald-600">Income by Category</h4>
+            <table class="w-full text-sm border border-slate-200 dark:border-slate-800">
+              <template x-for="c in report.category_income" :key="c.category"><tr class="border-b dark:border-slate-800"><td class="px-3 py-1.5" x-text="c.category"></td><td class="px-3 py-1.5 text-right font-semibold" x-text="fmt(c.amount)"></td></tr></template>
+            </table>
+          </div>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="ledger-table w-full text-sm text-left">
+            <thead class="bg-brand-700 text-white"><tr><th class="px-3 py-2">Date</th><th class="px-3 py-2">Type</th><th class="px-3 py-2">Account</th><th class="px-3 py-2">Particulars</th><th class="px-3 py-2 text-right">In</th><th class="px-3 py-2 text-right">Out</th></tr></thead>
+            <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+              <template x-for="(it, idx) in report.items" :key="idx">
+                <tr>
+                  <td class="px-3 py-2 text-xs whitespace-nowrap" x-text="fdate(it.date)"></td>
+                  <td class="px-3 py-2 text-xs font-medium" x-text="it.type"></td>
+                  <td class="px-3 py-2 text-xs" x-text="it.account"></td>
+                  <td class="px-3 py-2 urdu-text" x-text="it.particulars"></td>
+                  <td class="px-3 py-2 text-right text-emerald-600 font-medium" x-text="it.money_in ? fmt(it.money_in, false) : ''"></td>
+                  <td class="px-3 py-2 text-right text-rose-600 font-medium" x-text="it.money_out ? fmt(it.money_out, false) : ''"></td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+          <div x-show="!report.items.length" class="text-center py-6 text-xs text-slate-400">No entries in this period.</div>
+        </div>
+      </div>
+    </template>
+
+    <!-- Yearly Report -->
+    <template x-if="report && report.report_type==='yearly'">
+      <div class="p-4 overflow-x-auto">
+        <table class="ledger-table w-full text-sm text-left">
+          <thead class="bg-brand-700 text-white"><tr><th class="px-3 py-2">Month</th><th class="px-3 py-2 text-right">Income</th><th class="px-3 py-2 text-right">Expense</th><th class="px-3 py-2 text-right">Savings</th></tr></thead>
+          <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+            <template x-for="m in report.months" :key="m.month_num">
+              <tr><td class="px-3 py-2 font-medium" x-text="m.month"></td><td class="px-3 py-2 text-right text-emerald-600" x-text="fmt(m.income)"></td><td class="px-3 py-2 text-right text-rose-600" x-text="fmt(m.expense)"></td><td class="px-3 py-2 text-right font-bold" x-text="fmt(m.savings)"></td></tr>
+            </template>
+          </tbody>
+          <tfoot class="bg-slate-100 dark:bg-slate-800 font-bold"><tr><td class="px-3 py-2">Totals</td><td class="px-3 py-2 text-right text-emerald-700" x-text="fmt(report.summary.total_income)"></td><td class="px-3 py-2 text-right text-rose-700" x-text="fmt(report.summary.total_expense)"></td><td class="px-3 py-2 text-right" x-text="fmt(report.summary.savings)"></td></tr></tfoot>
+        </table>
+      </div>
+    </template>
+
+    <!-- Person-Wise Khata -->
+    <template x-if="report && report.report_type==='person_khata'">
+      <div class="overflow-x-auto">
+        <table class="ledger-table w-full text-xs text-left">
+          <thead class="bg-brand-700 text-white"><tr><th class="px-3 py-2">Person</th><th class="px-3 py-2 text-right">Opening</th><th class="px-3 py-2 text-right">Given</th><th class="px-3 py-2 text-right">Received</th><th class="px-3 py-2 text-right">Taken</th><th class="px-3 py-2 text-right">Paid</th><th class="px-3 py-2 text-right">Adj</th><th class="px-3 py-2 text-right">Closing</th></tr></thead>
+          <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+            <template x-for="r in report.rows" :key="r.contact_id">
+              <tr><td class="px-3 py-2 font-semibold urdu-text"><a :href="'/khata/'+r.contact_id" class="hover:underline" x-text="r.name"></a></td><td class="px-3 py-2 text-right" x-text="fmt(r.opening,false)"></td><td class="px-3 py-2 text-right" x-text="fmt(r.given,false)"></td><td class="px-3 py-2 text-right" x-text="fmt(r.received,false)"></td><td class="px-3 py-2 text-right" x-text="fmt(r.taken,false)"></td><td class="px-3 py-2 text-right" x-text="fmt(r.paid,false)"></td><td class="px-3 py-2 text-right" x-text="fmt(r.adj_plus-r.adj_minus,false)"></td><td class="px-3 py-2 text-right font-bold" x-text="r.closing_label"></td></tr>
+            </template>
+          </tbody>
+        </table>
+      </div>
+    </template>
+
+    <!-- Receivable / Payable -->
+    <template x-if="report && ['receivable','payable'].includes(report.report_type)">
+      <div class="overflow-x-auto">
+        <table class="ledger-table w-full text-sm text-left">
+          <thead class="bg-brand-700 text-white"><tr><th class="px-3 py-2">Person</th><th class="px-3 py-2">Phone</th><th class="px-3 py-2">Address</th><th class="px-3 py-2 text-right">Balance</th></tr></thead>
+          <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+            <template x-for="r in report.rows" :key="r.id">
+              <tr><td class="px-3 py-2 font-semibold urdu-text"><a :href="'/khata/'+r.id" class="hover:underline" x-text="r.name"></a></td><td class="px-3 py-2" x-text="r.phone||'-'"></td><td class="px-3 py-2 urdu-text" x-text="r.address||'-'"></td><td class="px-3 py-2 text-right font-bold" :class="report.report_type==='receivable'?'text-emerald-600':'text-rose-600'" x-text="fmt(r.abs_balance)"></td></tr>
+            </template>
+          </tbody>
+          <tfoot class="bg-slate-100 dark:bg-slate-800 font-bold"><tr><td colspan="3" class="px-3 py-2">Total (<span x-text="report.summary.count"></span> people)</td><td class="px-3 py-2 text-right" x-text="fmt(report.summary.total)"></td></tr></tfoot>
+        </table>
+      </div>
+    </template>
+
+    <!-- Payments Received / Given -->
+    <template x-if="report && ['payments_received','payments_given'].includes(report.report_type)">
+      <div class="overflow-x-auto">
+        <table class="ledger-table w-full text-sm text-left">
+          <thead class="bg-brand-700 text-white"><tr><th class="px-3 py-2">Date</th><th class="px-3 py-2">Party</th><th class="px-3 py-2">Type</th><th class="px-3 py-2">Account</th><th class="px-3 py-2">Ref</th><th class="px-3 py-2 text-right">Amount</th></tr></thead>
+          <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+            <template x-for="r in report.rows" :key="r.id">
+              <tr><td class="px-3 py-2 text-xs" x-text="fdate(r.date)"></td><td class="px-3 py-2 font-medium urdu-text" x-text="r.contact_name"></td><td class="px-3 py-2 text-xs" x-text="r.entry_type"></td><td class="px-3 py-2 text-xs" x-text="r.account_name"></td><td class="px-3 py-2 text-xs text-slate-500" x-text="r.ref_no"></td><td class="px-3 py-2 text-right font-bold" x-text="fmt(r.amount)"></td></tr>
+            </template>
+          </tbody>
+          <tfoot class="bg-slate-100 dark:bg-slate-800 font-bold"><tr><td colspan="5" class="px-3 py-2">Total (<span x-text="report.summary.count"></span> entries)</td><td class="px-3 py-2 text-right" x-text="fmt(report.summary.total)"></td></tr></tfoot>
+        </table>
+      </div>
+    </template>
+
+    <!-- Overdue -->
+    <template x-if="report && report.report_type==='overdue'">
+      <div class="overflow-x-auto">
+        <table class="ledger-table w-full text-sm text-left">
+          <thead class="bg-rose-700 text-white"><tr><th class="px-3 py-2">Party</th><th class="px-3 py-2">Phone</th><th class="px-3 py-2">Due Date</th><th class="px-3 py-2 text-right">Days Overdue</th><th class="px-3 py-2 text-right">Pending</th></tr></thead>
+          <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+            <template x-for="r in report.rows" :key="r.entry_id">
+              <tr><td class="px-3 py-2 font-semibold urdu-text"><a :href="'/khata/'+r.contact_id" class="hover:underline" x-text="r.contact_name"></a></td><td class="px-3 py-2" x-text="r.phone||'-'"></td><td class="px-3 py-2" x-text="fdate(r.due_date)"></td><td class="px-3 py-2 text-right text-rose-600 font-bold" x-text="r.days_overdue"></td><td class="px-3 py-2 text-right font-bold" x-text="fmt(r.pending_amount)"></td></tr>
+            </template>
+          </tbody>
+          <tfoot class="bg-slate-100 dark:bg-slate-800 font-bold"><tr><td colspan="4" class="px-3 py-2">Total Overdue</td><td class="px-3 py-2 text-right text-rose-700" x-text="fmt(report.summary.total_overdue)"></td></tr></tfoot>
+        </table>
+      </div>
+    </template>
+
+    <!-- Account Report (ledger or summary) -->
+    <template x-if="report && report.report_type==='account'">
+      <div class="overflow-x-auto">
+        <template x-if="report.rows">
+          <table class="ledger-table w-full text-sm text-left">
+            <thead class="bg-brand-700 text-white"><tr><th class="px-3 py-2">Date</th><th class="px-3 py-2">Particulars</th><th class="px-3 py-2">Ref</th><th class="px-3 py-2 text-right">Debit</th><th class="px-3 py-2 text-right">Credit</th><th class="px-3 py-2 text-right">Balance</th></tr></thead>
+            <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+              <template x-for="(r,i) in report.rows" :key="i"><tr><td class="px-3 py-2 text-xs" x-text="r.date?fdate(r.date):'-'"></td><td class="px-3 py-2 urdu-text" x-text="r.particulars"></td><td class="px-3 py-2 text-xs" x-text="r.ref_no"></td><td class="px-3 py-2 text-right text-rose-600" x-text="r.debit?fmt(r.debit,false):''"></td><td class="px-3 py-2 text-right text-emerald-600" x-text="r.credit?fmt(r.credit,false):''"></td><td class="px-3 py-2 text-right font-bold" x-text="r.running_label"></td></tr></template>
+            </tbody>
+          </table>
+        </template>
+        <template x-if="report.accounts">
+          <table class="ledger-table w-full text-sm text-left">
+            <thead class="bg-brand-700 text-white"><tr><th class="px-3 py-2">Account</th><th class="px-3 py-2">Type</th><th class="px-3 py-2 text-right">Opening</th><th class="px-3 py-2 text-right">Balance</th></tr></thead>
+            <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+              <template x-for="a in report.accounts" :key="a.id"><tr><td class="px-3 py-2 font-semibold" x-text="a.name"></td><td class="px-3 py-2 capitalize" x-text="a.type"></td><td class="px-3 py-2 text-right" x-text="fmt(a.opening_balance)"></td><td class="px-3 py-2 text-right font-bold" x-text="fmt(a.balance)"></td></tr></template>
+            </tbody>
+          </table>
+        </template>
+      </div>
+    </template>
+
+    <!-- Trial Balance -->
+    <template x-if="report && report.report_type==='trial_balance'">
+      <div class="overflow-x-auto">
+        <table class="ledger-table w-full text-sm text-left">
+          <thead class="bg-brand-700 text-white"><tr><th class="px-3 py-2">Group</th><th class="px-3 py-2">Account / Person</th><th class="px-3 py-2 text-right">Debit (Dr)</th><th class="px-3 py-2 text-right">Credit (Cr)</th><th class="px-3 py-2 text-right">Status</th></tr></thead>
+          <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+            <template x-for="(r,i) in report.rows" :key="i"><tr><td class="px-3 py-2 text-xs text-slate-500" x-text="r.group"></td><td class="px-3 py-2 font-medium urdu-text" x-text="r.name"></td><td class="px-3 py-2 text-right text-emerald-600" x-text="r.debit?fmt(r.debit,false):''"></td><td class="px-3 py-2 text-right text-rose-600" x-text="r.credit?fmt(r.credit,false):''"></td><td class="px-3 py-2 text-right font-bold" x-text="r.closing_label"></td></tr></template>
+          </tbody>
+          <tfoot class="bg-slate-100 dark:bg-slate-800 font-bold"><tr><td colspan="2" class="px-3 py-2">Totals</td><td class="px-3 py-2 text-right text-emerald-700" x-text="fmt(report.summary.total_debit,false)"></td><td class="px-3 py-2 text-right text-rose-700" x-text="fmt(report.summary.total_credit,false)"></td><td class="px-3 py-2 text-right" x-text="fmt(report.summary.net_position)"></td></tr></tfoot>
+        </table>
+      </div>
+    </template>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function reportsPage() {
+  const now = new Date();
+  const ymStart = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-01`;
+  return {
+    reportType: 'monthly',
+    targetDate: window.todayISO(),
+    dateFrom: ymStart,
+    dateTo: window.todayISO(),
+    year: now.getFullYear(),
+    month: now.getMonth() + 1,
+    accountId: '',
+    accounts: [],
+    months: ['January','February','March','April','May','June','July','August','September','October','November','December'],
+    report: null,
+    fmt(v, s = true) { return window.formatMoney(v, s); },
+    fdate(d) { return window.formatDate(d); },
+    buildQS() {
+      const qs = new URLSearchParams();
+      if (['daily','day_book'].includes(this.reportType)) qs.set('target_date', this.targetDate);
+      if (this.reportType === 'monthly') { qs.set('year', this.year); qs.set('month', this.month); }
+      if (this.reportType === 'yearly') qs.set('year', this.year);
+      if (['weekly','custom','category','account','person_khata','payments_received','payments_given'].includes(this.reportType)) {
+        if (this.dateFrom) qs.set('date_from', this.dateFrom);
+        if (this.dateTo) qs.set('date_to', this.dateTo);
+      }
+      if (this.accountId && ['account','payments_received','payments_given'].includes(this.reportType)) qs.set('account_id', this.accountId);
+      return qs.toString();
+    },
+    exportUrl(fmt) {
+      return `/api/reports/${this.reportType}/export/${fmt}?` + this.buildQS();
+    },
+    async initPage() {
+      const acc = await window.apiFetch('/api/accounts');
+      this.accounts = acc.accounts || [];
+      const p = new URLSearchParams(window.location.search);
+      if (p.get('type')) this.reportType = p.get('type');
+      await this.runReport();
+    },
+    async runReport() {
+      try {
+        this.report = await window.apiFetch(`/api/reports/${this.reportType}?` + this.buildQS());
+      } catch (e) { window.toast(e.message, 'error'); }
+    }
+  };
+}
+</script>
+{% endblock %}

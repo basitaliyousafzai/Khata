@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f766e" />
+  <title>Khata — Offline-First Mobile</title>
+  <link rel="manifest" href="/manifest.json" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            brand: { 50: '#f0fdfa', 600: '#0d9488', 700: '#0f766e', 800: '#115e59' }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; -webkit-tap-highlight-color: transparent; }
+    .urdu-text { font-family: 'Noto Nastaliq Urdu', 'Segoe UI', Tahoma, sans-serif; }
+    [x-cloak] { display: none !important; }
+  </style>
+</head>
+<body class="h-full bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 select-none">
+  <div id="app" class="min-h-full flex flex-col"></div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,209 @@
+{% extends "base.html" %}
+{% block title %}People Khata — {{ business_name }}{% endblock %}
+{% block page_heading %}People Khata (Udhaar / Lena-Dena){% endblock %}
+
+{% block content %}
+<div x-data="khataListPage()" x-init="initPage()" class="space-y-4">
+  <!-- Summary Header -->
+  <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+    <div class="bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 rounded-2xl p-4">
+      <div class="text-xs font-medium text-emerald-700 dark:text-emerald-400">You Will GET (Receivable)</div>
+      <div class="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1" x-text="fmt(totalToGet)"></div>
+    </div>
+    <div class="bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900 rounded-2xl p-4">
+      <div class="text-xs font-medium text-rose-700 dark:text-rose-400">You Will GIVE (Payable)</div>
+      <div class="text-2xl font-bold text-rose-600 dark:text-rose-400 mt-1" x-text="fmt(totalToGive)"></div>
+    </div>
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 flex flex-col justify-center gap-2">
+      <button @click="openAddPerson()" class="w-full py-2.5 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-sm font-semibold shadow-sm">+ Add New Person</button>
+      <button @click="openQuickEntry()" class="w-full py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-xs font-semibold">+ Quick Khata Entry</button>
+    </div>
+  </div>
+
+  <!-- Search & Filters -->
+  <div class="flex flex-wrap gap-2 items-center">
+    <input type="text" x-model="search" @input.debounce.250ms="load()" placeholder="Search by name or phone..."
+           class="flex-1 min-w-[200px] px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm" />
+    <div class="flex flex-wrap gap-1.5">
+      <template x-for="f in ['all','to_get','to_give','settled','overdue']" :key="f">
+        <button @click="filter = f; load()"
+                :class="filter===f ? 'bg-brand-700 text-white' : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800'"
+                class="px-3 py-1.5 rounded-xl text-xs font-semibold capitalize"
+                x-text="f.replace('_',' ')"></button>
+      </template>
+    </div>
+  </div>
+
+  <!-- People Cards -->
+  <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+    <template x-for="p in people" :key="p.id">
+      <a :href="'/khata/' + p.id" class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 hover:border-brand-500 transition shadow-sm flex flex-col justify-between">
+        <div class="flex items-start justify-between gap-2">
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <div class="font-bold text-slate-900 dark:text-white truncate urdu-text" x-text="p.name"></div>
+              <span x-show="p.is_overdue" class="text-[10px] px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 font-semibold">Overdue</span>
+            </div>
+            <div class="text-xs text-slate-500 mt-0.5" x-text="p.phone || 'No phone'"></div>
+            <div class="text-[11px] text-slate-400 truncate mt-0.5" x-text="p.address"></div>
+          </div>
+          <div class="text-right shrink-0">
+            <div class="text-lg font-bold" :class="p.status==='TO_GET' ? 'text-emerald-600' : (p.status==='TO_GIVE' ? 'text-rose-600' : 'text-slate-400')" x-text="fmt(p.abs_balance)"></div>
+            <div class="text-[11px] font-medium" :class="p.status==='TO_GET' ? 'text-emerald-600' : (p.status==='TO_GIVE' ? 'text-rose-600' : 'text-slate-400')"
+                 x-text="p.status==='TO_GET' ? 'You will GET' : (p.status==='TO_GIVE' ? 'You will GIVE' : 'Settled')"></div>
+          </div>
+        </div>
+      </a>
+    </template>
+    <div x-show="!people.length" class="md:col-span-2 lg:col-span-3 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-10 text-center text-sm text-slate-400">
+      No people found. Click <strong>+ Add New Person</strong> to start your Khata ledger.
+    </div>
+  </div>
+
+  <!-- Add Person Modal -->
+  <div x-show="showPersonModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+    <div @click.away="showPersonModal = false" class="bg-white dark:bg-slate-900 rounded-2xl max-w-lg w-full p-6 border border-slate-200 dark:border-slate-700 max-h-[90vh] overflow-y-auto">
+      <h3 class="text-lg font-bold mb-4">Add New Person</h3>
+      <form @submit.prevent="savePerson(false)" class="space-y-3">
+        <div><label class="text-xs text-slate-500">Name (English or Urdu) *</label><input x-model="personForm.name" required class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm urdu-text" /></div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="text-xs text-slate-500">Phone</label><input x-model="personForm.phone" placeholder="03XX-XXXXXXX" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm" /></div>
+          <div><label class="text-xs text-slate-500">WhatsApp (optional)</label><input x-model="personForm.whatsapp_number" placeholder="Same as phone" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm" /></div>
+        </div>
+        <div><label class="text-xs text-slate-500">Address</label><input x-model="personForm.address" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm urdu-text" /></div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="text-xs text-slate-500">Opening Balance</label><input type="number" step="0.01" min="0" x-model="personForm.opening_balance" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm" /></div>
+          <div><label class="text-xs text-slate-500">Opening Type</label>
+            <select x-model="personForm.opening_type" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm">
+              <option value="TO_GET">They owe me (TO GET)</option>
+              <option value="TO_GIVE">I owe them (TO GIVE)</option>
+            </select>
+          </div>
+        </div>
+        <div><label class="text-xs text-slate-500">CNIC (optional)</label><input x-model="personForm.cnic" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm" /></div>
+        <div><label class="text-xs text-slate-500">Notes</label><textarea x-model="personForm.notes" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm urdu-text"></textarea></div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" @click="showPersonModal=false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm">Cancel</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-brand-700 text-white text-sm font-semibold">Save Person</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Quick Entry Modal -->
+  <div x-show="showQuickModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+    <div @click.away="showQuickModal = false" class="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-6 border border-slate-200 dark:border-slate-700">
+      <h3 class="text-lg font-bold mb-3">Quick Khata Entry</h3>
+      <form @submit.prevent="saveQuickEntry()" class="space-y-3">
+        <div>
+          <label class="text-xs text-slate-500">Person *</label>
+          <select x-model="quickForm.contact_id" required class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm">
+            <option value="">Select person...</option>
+            <template x-for="p in allPeople" :key="'qp'+p.id"><option :value="p.id" x-text="p.name"></option></template>
+          </select>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-xs text-slate-500">Type</label>
+            <select x-model="quickForm.entry_type" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm">
+              <option value="GIVEN">I Gave (Udhaar)</option>
+              <option value="RECEIVED">I Received</option>
+              <option value="TAKEN">I Took (Borrowed)</option>
+              <option value="PAID">I Paid Back</option>
+            </select>
+          </div>
+          <div><label class="text-xs text-slate-500">Amount *</label><input type="number" step="0.01" min="0.01" required x-model="quickForm.amount" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm font-bold" /></div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="text-xs text-slate-500">Date</label><input type="date" required x-model="quickForm.date" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm" /></div>
+          <div>
+            <label class="text-xs text-slate-500">Account *</label>
+            <select x-model="quickForm.account_id" required class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm">
+              <template x-for="a in accounts" :key="'qa'+a.id"><option :value="a.id" x-text="a.name"></option></template>
+            </select>
+          </div>
+        </div>
+        <div><label class="text-xs text-slate-500">Note</label><input x-model="quickForm.description" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm urdu-text" /></div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" @click="showQuickModal=false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm">Cancel</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-brand-700 text-white text-sm font-semibold">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function khataListPage() {
+  return {
+    people: [], allPeople: [], accounts: [],
+    totalToGet: 0, totalToGive: 0,
+    search: '', filter: 'all',
+    showPersonModal: false, showQuickModal: false,
+    personForm: { name: '', phone: '', whatsapp_number: '', address: '', cnic: '', notes: '', opening_balance: 0, opening_type: 'TO_GET' },
+    quickForm: { contact_id: '', entry_type: 'GIVEN', amount: '', date: window.todayISO(), account_id: '', description: '' },
+    fmt(v) { return window.formatMoney(v); },
+    async initPage() {
+      const qs = new URLSearchParams(window.location.search);
+      if (qs.get('filter')) this.filter = qs.get('filter');
+      const [accRes, allP] = await Promise.all([
+        window.apiFetch('/api/accounts'),
+        window.apiFetch('/api/contacts'),
+      ]);
+      this.accounts = accRes.accounts || [];
+      this.allPeople = allP.people || [];
+      if (this.accounts.length) this.quickForm.account_id = this.accounts[0].id;
+      await this.load();
+      if (qs.get('quick')) {
+        this.quickForm.entry_type = qs.get('quick');
+        this.showQuickModal = true;
+      }
+    },
+    async load() {
+      const qs = new URLSearchParams({ filter: this.filter });
+      if (this.search) qs.set('search', this.search);
+      const res = await window.apiFetch('/api/contacts?' + qs.toString());
+      this.people = res.people || [];
+      this.totalToGet = res.total_to_get || 0;
+      this.totalToGive = res.total_to_give || 0;
+    },
+    openAddPerson() {
+      this.personForm = { name: '', phone: '', whatsapp_number: '', address: '', cnic: '', notes: '', opening_balance: 0, opening_type: 'TO_GET' };
+      this.showPersonModal = true;
+    },
+    openQuickEntry() { this.showQuickModal = true; },
+    async savePerson(force) {
+      try {
+        const res = await window.apiFetch('/api/contacts', {
+          method: 'POST',
+          body: { ...this.personForm, opening_balance: Number(this.personForm.opening_balance || 0), force_duplicate: force }
+        });
+        if (res.duplicate_warning) {
+          const ok = await window.confirmAction(res.message, 'Duplicate Warning');
+          if (ok) return this.savePerson(true);
+          return;
+        }
+        window.toast('Person added!');
+        this.showPersonModal = false;
+        window.location.href = '/khata/' + res.id;
+      } catch (e) { window.toast(e.message, 'error'); }
+    },
+    async saveQuickEntry() {
+      try {
+        const res = await window.apiFetch('/api/khata/entries', {
+          method: 'POST',
+          body: { ...this.quickForm, contact_id: Number(this.quickForm.contact_id), amount: Number(this.quickForm.amount), account_id: Number(this.quickForm.account_id) }
+        });
+        window.toast(res.warning || 'Entry saved!', res.warning ? 'warning' : 'success');
+        this.showQuickModal = false;
+        this.quickForm.amount = '';
+        this.quickForm.description = '';
+        await this.load();
+      } catch (e) { window.toast(e.message, 'error'); }
+    }
+  };
+}
+</script>
+{% endblock %}

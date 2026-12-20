@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Database Error — Khata App</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="min-h-screen bg-rose-50 flex items-center justify-center p-6">
+  <div class="max-w-lg w-full bg-white rounded-3xl shadow-xl border border-rose-200 p-8">
+    <div class="text-4xl mb-3">🚨</div>
+    <h1 class="text-2xl font-bold text-rose-800">Database Not Accessible</h1>
+    <p class="mt-3 text-sm text-slate-700 leading-relaxed">{{ error_message }}</p>
+    <div class="mt-5 p-4 rounded-xl bg-slate-50 border text-xs text-slate-600 space-y-1">
+      <div class="font-semibold text-slate-800">What to check:</div>
+      <ul class="list-disc pl-5 space-y-1">
+        <li>Make sure the <strong>D: drive</strong> (or configured folder) is connected and writable.</li>
+        <li>Check <code>config.json</code> inside the app folder for the <code>data_dir</code> path.</li>
+        <li>Ensure no other program has locked <code>khata.db</code>.</li>
+      </ul>
+    </div>
+    <a href="/" class="mt-6 inline-block px-5 py-2.5 rounded-xl bg-rose-700 text-white text-sm font-semibold">Retry</a>
+  </div>
+</body>
+</html>

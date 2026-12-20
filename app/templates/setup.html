@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>First-Time Setup — Khata App</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
+  <script src="/static/app.js"></script>
+</head>
+<body class="min-h-full bg-gradient-to-br from-teal-50 via-white to-slate-100 flex items-center justify-center p-4" x-data="setupPage()">
+  <div class="w-full max-w-md bg-white rounded-3xl shadow-xl border border-slate-200 p-8">
+    <div class="text-center mb-6">
+      <div class="w-14 h-14 mx-auto rounded-2xl bg-teal-700 text-white flex items-center justify-center text-3xl font-bold shadow">ک</div>
+      <h1 class="mt-3 text-2xl font-bold text-slate-900">Welcome to Khata</h1>
+      <p class="text-sm text-slate-500 mt-1">Create your password to secure your ledger.</p>
+    </div>
+
+    {% if storage.warning %}
+    <div class="mb-4 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs">
+      ⚠️ {{ storage.warning }} (Saving to: <code>{{ storage.db_path }}</code>)
+    </div>
+    {% else %}
+    <div class="mb-4 p-3 rounded-xl bg-teal-50 border border-teal-200 text-teal-800 text-xs">
+      💾 Database location: <code class="font-mono break-all">{{ storage.db_path }}</code>
+    </div>
+    {% endif %}
+
+    <template x-if="!recoveryKey">
+      <form @submit.prevent="submit" class="space-y-4">
+        <div x-show="error" class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm" x-text="error"></div>
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Username</label>
+          <input x-model="username" type="text" required minlength="2" placeholder="e.g. admin"
+                 class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-teal-500" />
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Password (min 6 characters)</label>
+          <input x-model="password" type="password" required minlength="6"
+                 class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-teal-500" />
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Confirm Password</label>
+          <input x-model="confirmPassword" type="password" required minlength="6"
+                 class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-teal-500" />
+        </div>
+        <button type="submit" :disabled="loading"
+                class="w-full py-3 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-semibold shadow transition disabled:opacity-60">
+          <span x-text="loading ? 'Setting up...' : 'Create Account & Start'"></span>
+        </button>
+      </form>
+    </template>
+
+    <template x-if="recoveryKey">
+      <div class="space-y-4 text-center">
+        <div class="p-4 rounded-2xl bg-amber-50 border-2 border-amber-300">
+          <div class="text-sm font-bold text-amber-900">SAVE YOUR RECOVERY KEY</div>
+          <p class="text-xs text-amber-800 mt-1">If you ever forget your password, you will need this key. It is shown <strong>only once</strong>.</p>
+          <div class="mt-3 p-3 bg-white rounded-xl border border-amber-300 font-mono text-lg font-bold tracking-wider text-slate-900" x-text="recoveryKey"></div>
+          <button @click="copyText(recoveryKey)" class="mt-3 px-4 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold">📋 Copy Key</button>
+        </div>
+        <a href="/" class="block w-full py-3 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-semibold shadow">
+          I Saved It — Open Dashboard →
+        </a>
+      </div>
+    </template>
+  </div>
+
+  <script>
+    function setupPage() {
+      return {
+        username: 'admin',
+        password: '',
+        confirmPassword: '',
+        loading: false,
+        error: '',
+        recoveryKey: '',
+        async submit() {
+          this.error = '';
+          if (this.password !== this.confirmPassword) {
+            this.error = 'Passwords do not match.';
+            return;
+          }
+          this.loading = true;
+          try {
+            const res = await window.apiFetch('/api/auth/setup', {
+              method: 'POST',
+              body: { username: this.username, password: this.password, confirm_password: this.confirmPassword }
+            });
+            this.recoveryKey = res.recovery_key;
+          } catch (e) {
+            this.error = e.message;
+          } finally {
+            this.loading = false;
+          }
+        },
+        copyText(t) { window.copyText(t); }
+      };
+    }
+  </script>
+</body>
+</html>

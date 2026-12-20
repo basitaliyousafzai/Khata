@@ -1,0 +1,208 @@
+{% extends "base.html" %}
+{% block title %}Settings — {{ business_name }}{% endblock %}
+{% block page_heading %}Settings, Security & Maintenance{% endblock %}
+
+{% block content %}
+<div x-data="settingsPage()" x-init="load()" class="space-y-5">
+  <!-- General & PDF Settings -->
+  <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+    <h3 class="font-bold text-base">General & PDF Header</h3>
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+      <div><label class="text-xs text-slate-500">Business / Personal Name</label><input x-model="form.business_name" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm" /></div>
+      <div><label class="text-xs text-slate-500">Phone (shown on PDFs)</label><input x-model="form.business_phone" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm" /></div>
+      <div><label class="text-xs text-slate-500">Address (shown on PDFs)</label><input x-model="form.business_address" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm" /></div>
+      <div><label class="text-xs text-slate-500">Currency Symbol</label><input x-model="form.currency_symbol" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm" /></div>
+      <div><label class="text-xs text-slate-500">Number Format</label>
+        <select x-model="form.number_format" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm">
+          <option value="south_asian">South Asian (1,25,000)</option>
+          <option value="standard">Standard (125,000)</option>
+        </select>
+      </div>
+      <div><label class="text-xs text-slate-500">Auto Logout (minutes)</label><input type="number" min="1" x-model="form.auto_logout_minutes" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm" /></div>
+    </div>
+
+    <h3 class="font-bold text-base pt-2">Backup & Network</h3>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div><label class="text-xs text-slate-500">Backup Folder</label><input x-model="form.backup_dir" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm font-mono" /></div>
+      <div><label class="text-xs text-slate-500">Second Backup Folder (USB / Google Drive / OneDrive)</label><input x-model="form.second_backup_dir" placeholder="e.g. E:\KhataBackups" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm font-mono" /></div>
+      <div><label class="text-xs text-slate-500">Keep Last N Auto Backups</label><input type="number" min="1" x-model="form.backup_keep_count" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm" /></div>
+      <div><label class="text-xs text-slate-500">Encrypted Backup ZIP Password (optional)</label><input type="password" x-model="form.backup_zip_password" placeholder="Leave blank for normal .db" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm" /></div>
+    </div>
+    <div class="flex flex-wrap gap-5 text-sm">
+      <label class="flex items-center gap-2"><input type="checkbox" x-model="form.backup_auto_enabled" class="rounded" /><span>Enable daily auto backups</span></label>
+      <label class="flex items-center gap-2"><input type="checkbox" x-model="form.backup_encrypt_enabled" class="rounded" /><span>Encrypt backups as password-protected ZIP</span></label>
+      <label class="flex items-center gap-2 text-amber-700 dark:text-amber-400"><input type="checkbox" x-model="form.allow_lan" class="rounded" /><span>Allow access from phone on same Wi-Fi (0.0.0.0 — restart required)</span></label>
+    </div>
+
+    <h3 class="font-bold text-base pt-2">WhatsApp Message Templates</h3>
+    <div class="space-y-2.5 text-sm">
+      <div><label class="text-xs text-slate-500">Balance Reminder ({name}, {date}, {amount}, {due_text})</label><textarea x-model="form.whatsapp_template_reminder" rows="3" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-xs"></textarea></div>
+      <div><label class="text-xs text-slate-500">Payment Received ({name}, {amount}, {date}, {account}, {balance})</label><textarea x-model="form.whatsapp_template_received" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-xs"></textarea></div>
+      <div><label class="text-xs text-slate-500">Payment Given ({name}, {amount}, {date}, {account}, {balance})</label><textarea x-model="form.whatsapp_template_given" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-xs"></textarea></div>
+    </div>
+
+    <button @click="saveSettings()" class="px-6 py-2.5 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-sm font-semibold shadow">Save All Settings</button>
+  </div>
+
+  <!-- Database Folder (D: Drive Rule) -->
+  <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+    <h3 class="font-bold text-base">Database Folder Location</h3>
+    <div class="text-xs text-slate-500">Current DB: <code class="font-mono text-slate-800 dark:text-slate-200" x-text="storage.db_path"></code></div>
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+      <div class="sm:col-span-2"><label class="text-xs text-slate-500">New Data Folder Path</label><input x-model="moveForm.new_data_dir" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm font-mono" /></div>
+      <div><label class="text-xs text-slate-500">Confirm Password</label><input type="password" x-model="moveForm.password" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm" /></div>
+    </div>
+    <div class="flex flex-wrap items-center gap-3">
+      <label class="flex items-center gap-2 text-xs"><input type="checkbox" x-model="moveForm.move_existing" /><span>Copy existing database to new location (old file is kept safe)</span></label>
+      <button @click="moveDataDir()" class="px-4 py-2 rounded-xl bg-slate-800 text-white text-xs font-semibold">Change Data Folder</button>
+    </div>
+  </div>
+
+  <!-- Change Password -->
+  <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+    <h3 class="font-bold text-base">Change Login Password</h3>
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <input type="password" x-model="pwForm.old_password" placeholder="Current password" class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm" />
+      <input type="password" x-model="pwForm.new_password" placeholder="New password (min 6)" class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm" />
+      <input type="password" x-model="pwForm.confirm_password" placeholder="Confirm new password" class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm" />
+    </div>
+    <button @click="changePassword()" class="px-5 py-2 rounded-xl bg-teal-700 text-white text-sm font-semibold">Update Password</button>
+  </div>
+
+  <!-- Sample Data & Danger Zone -->
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+      <h3 class="font-bold text-base">Sample / Demo Data</h3>
+      <p class="text-xs text-slate-500">Load sample accounts, 5 people, 30 transactions, part payments, over-payment, adjustment, and overdue examples.</p>
+      <div class="flex gap-2">
+        <button @click="loadDemo()" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold">Load Demo Data</button>
+        <button @click="removeDemo()" class="px-4 py-2 rounded-xl bg-slate-200 dark:bg-slate-700 text-xs font-semibold">Remove Demo Data</button>
+      </div>
+    </div>
+
+    <div class="bg-rose-50 dark:bg-rose-950/30 rounded-2xl p-5 border border-rose-200 dark:border-rose-900 space-y-3">
+      <h3 class="font-bold text-base text-rose-800 dark:text-rose-300">Danger Zone — Delete All Data</h3>
+      <p class="text-xs text-rose-700 dark:text-rose-300">Clears all transactions, people, and khata entries (a safety backup is created first).</p>
+      <div class="flex gap-2">
+        <input type="password" x-model="deletePassword" placeholder="Login password" class="flex-1 px-3 py-1.5 rounded-lg border border-rose-300 bg-white dark:bg-slate-900 text-xs" />
+        <button @click="deleteAll()" class="px-4 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold">Delete All</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Audit Log -->
+  <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+    <div class="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+      <h3 class="font-bold text-base">Audit Log (Safety History)</h3>
+      <button @click="loadAudit()" class="text-xs text-brand-700 hover:underline">Refresh</button>
+    </div>
+    <div class="max-h-64 overflow-y-auto">
+      <table class="w-full text-xs text-left">
+        <thead class="bg-slate-50 dark:bg-slate-800 sticky top-0"><tr><th class="px-3 py-2">Time</th><th class="px-3 py-2">Action</th><th class="px-3 py-2">Table</th><th class="px-3 py-2">Details</th></tr></thead>
+        <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+          <template x-for="l in auditLogs" :key="l.id">
+            <tr><td class="px-3 py-1.5 whitespace-nowrap" x-text="l.timestamp"></td><td class="px-3 py-1.5 font-semibold" x-text="l.action"></td><td class="px-3 py-1.5" x-text="l.table_name"></td><td class="px-3 py-1.5 truncate max-w-md font-mono text-[11px]" x-text="l.new_value || l.old_value"></td></tr>
+          </template>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function settingsPage() {
+  return {
+    form: {
+      business_name: '', business_phone: '', business_address: '', currency_symbol: 'Rs.',
+      number_format: 'south_asian', auto_logout_minutes: 15, backup_dir: '', second_backup_dir: '',
+      backup_keep_count: 30, backup_auto_enabled: true, backup_encrypt_enabled: false,
+      backup_zip_password: '', allow_lan: false,
+      whatsapp_template_reminder: '', whatsapp_template_received: '', whatsapp_template_given: ''
+    },
+    storage: {},
+    moveForm: { new_data_dir: '', move_existing: true, password: '' },
+    pwForm: { old_password: '', new_password: '', confirm_password: '' },
+    deletePassword: '',
+    auditLogs: [],
+    async load() {
+      const res = await window.apiFetch('/api/settings');
+      const s = res.settings || {};
+      const c = res.config || {};
+      this.storage = res.storage || {};
+      this.form = {
+        business_name: s.business_name || 'My Khata',
+        business_phone: s.business_phone || '',
+        business_address: s.business_address || '',
+        currency_symbol: s.currency_symbol || 'Rs.',
+        number_format: s.number_format || 'south_asian',
+        auto_logout_minutes: Number(s.auto_logout_minutes || c.auto_logout_minutes || 15),
+        backup_dir: c.backup_dir || '',
+        second_backup_dir: c.second_backup_dir || '',
+        backup_keep_count: Number(s.backup_keep_count || 30),
+        backup_auto_enabled: s.backup_auto_enabled !== '0',
+        backup_encrypt_enabled: s.backup_encrypt_enabled === '1',
+        backup_zip_password: s.backup_zip_password || '',
+        allow_lan: Boolean(c.allow_lan),
+        whatsapp_template_reminder: s.whatsapp_template_reminder || '',
+        whatsapp_template_received: s.whatsapp_template_received || '',
+        whatsapp_template_given: s.whatsapp_template_given || '',
+      };
+      this.moveForm.new_data_dir = c.data_dir || '';
+      await this.loadAudit();
+    },
+    async loadAudit() {
+      this.auditLogs = await window.apiFetch('/api/settings/audit-log');
+    },
+    async saveSettings() {
+      try {
+        await window.apiFetch('/api/settings', {
+          method: 'PUT',
+          body: { ...this.form, auto_logout_minutes: Number(this.form.auto_logout_minutes), backup_keep_count: Number(this.form.backup_keep_count) }
+        });
+        window.toast('Settings saved! Refresh page to apply format changes.');
+      } catch (e) { window.toast(e.message, 'error'); }
+    },
+    async moveDataDir() {
+      try {
+        const res = await window.apiFetch('/api/settings/move-data-dir', { method: 'POST', body: this.moveForm });
+        window.toast(res.message);
+        this.moveForm.password = '';
+        await this.load();
+      } catch (e) { window.toast(e.message, 'error'); }
+    },
+    async changePassword() {
+      try {
+        const res = await window.apiFetch('/api/auth/change-password', { method: 'POST', body: this.pwForm });
+        window.toast(res.message);
+        this.pwForm = { old_password: '', new_password: '', confirm_password: '' };
+      } catch (e) { window.toast(e.message, 'error'); }
+    },
+    async loadDemo() {
+      try {
+        const res = await window.apiFetch('/api/settings/demo/load', { method: 'POST' });
+        window.toast(res.message);
+      } catch (e) { window.toast(e.message, 'error'); }
+    },
+    async removeDemo() {
+      const ok = await window.confirmAction('Remove all demo/sample records?', 'Remove Demo Data');
+      if (!ok) return;
+      try {
+        const res = await window.apiFetch('/api/settings/demo/remove', { method: 'POST' });
+        window.toast(res.message);
+      } catch (e) { window.toast(e.message, 'error'); }
+    },
+    async deleteAll() {
+      const ok = await window.confirmAction('Permanently clear ALL transactions, people, and khata entries? A safety backup will be created first.', 'Delete All Data');
+      if (!ok) return;
+      try {
+        const res = await window.apiFetch('/api/settings/delete-all-data', { method: 'POST', body: { password: this.deletePassword } });
+        window.toast(res.message);
+        this.deletePassword = '';
+      } catch (e) { window.toast(e.message, 'error'); }
+    }
+  };
+}
+</script>
+{% endblock %}

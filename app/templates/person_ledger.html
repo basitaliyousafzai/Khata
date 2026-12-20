@@ -1,0 +1,347 @@
+{% extends "base.html" %}
+{% block title %}Person Ledger — {{ business_name }}{% endblock %}
+{% block page_heading %}Person Khata Ledger{% endblock %}
+
+{% block content %}
+<div x-data="personLedgerPage({{ contact_id }})" x-init="initPage()" class="space-y-4">
+  <a href="/khata" class="no-print inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-brand-700">← Back to People Khata</a>
+
+  <!-- Header Card -->
+  <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
+    <div class="flex flex-wrap items-start justify-between gap-4">
+      <div>
+        <h2 class="text-2xl font-bold text-slate-900 dark:text-white urdu-text" x-text="contact.name"></h2>
+        <div class="mt-1 flex flex-wrap gap-3 text-sm text-slate-500">
+          <a x-show="contact.phone" :href="'tel:' + contact.phone" class="hover:text-brand-700 font-medium">📞 <span x-text="contact.phone"></span></a>
+          <span x-show="contact.address" class="urdu-text">📍 <span x-text="contact.address"></span></span>
+        </div>
+        <div class="mt-2 flex gap-2 no-print">
+          <button @click="openEditContact()" class="text-xs px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200">✏️ Edit Info</button>
+          <button @click="deleteContact()" class="text-xs px-2.5 py-1 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100">🗑️ Remove</button>
+        </div>
+      </div>
+
+      <div class="text-right">
+        <div class="text-xs font-semibold uppercase tracking-wide text-slate-500">Current Balance</div>
+        <div class="text-3xl font-extrabold mt-0.5"
+             :class="ledger.closing_balance > 0 ? 'text-emerald-600' : (ledger.closing_balance < 0 ? 'text-rose-600' : 'text-slate-500')"
+             x-text="fmt(Math.abs(ledger.closing_balance))"></div>
+        <div class="text-sm font-bold"
+             :class="ledger.closing_balance > 0 ? 'text-emerald-600' : (ledger.closing_balance < 0 ? 'text-rose-600' : 'text-slate-500')"
+             x-text="ledger.closing_balance > 0 ? 'You will GET (Dr)' : (ledger.closing_balance < 0 ? 'You will GIVE (Cr)' : 'Settled')"></div>
+      </div>
+    </div>
+
+    <!-- Action Buttons -->
+    <div class="no-print mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-wrap gap-2">
+      <button @click="openEntry('GIVEN')" class="px-4 py-2 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-sm font-semibold">I Gave</button>
+      <button @click="openEntry('RECEIVED')" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold">I Received</button>
+      <button @click="openEntry('TAKEN')" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold">I Took</button>
+      <button @click="openEntry('PAID')" class="px-4 py-2 rounded-xl bg-slate-700 hover:bg-slate-800 text-white text-sm font-semibold">I Paid</button>
+      <button @click="openEntry('ADJUSTMENT_MINUS')" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-sm font-semibold">Adjustment</button>
+      <button @click="openShare()" class="px-3.5 py-2 rounded-xl bg-green-600 hover:bg-green-700 text-white text-sm font-semibold ml-auto">📲 Share Statement</button>
+      <button @click="sendRemind()" class="px-3.5 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-sm font-semibold">🔔 Remind</button>
+      <button onclick="window.print()" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm font-semibold">🖨️</button>
+    </div>
+  </div>
+
+  <!-- Date Range Filter -->
+  <div class="no-print bg-white dark:bg-slate-900 rounded-2xl p-3 border border-slate-200 dark:border-slate-800 flex flex-wrap gap-2 items-end">
+    <div><label class="block text-[11px] text-slate-500">From Date</label><input type="date" x-model="dateFrom" class="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent text-xs" /></div>
+    <div><label class="block text-[11px] text-slate-500">To Date</label><input type="date" x-model="dateTo" class="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent text-xs" /></div>
+    <button @click="loadLedger()" class="px-4 py-1.5 rounded-lg bg-slate-800 text-white text-xs font-semibold">Filter</button>
+    <button @click="dateFrom=''; dateTo=''; loadLedger()" class="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs">All Dates</button>
+    <a :href="pdfDownloadUrl" class="ml-auto px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold">📄 Download PDF</a>
+  </div>
+
+  <!-- Ledger Table (Exact Section 6 Format) -->
+  <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-x-auto shadow-sm print-card">
+    <table class="ledger-table w-full text-sm text-left">
+      <thead class="bg-brand-700 text-white">
+        <tr>
+          <th class="px-3 py-2.5 whitespace-nowrap">Date</th>
+          <th class="px-3 py-2.5">Particulars / Description</th>
+          <th class="px-3 py-2.5 whitespace-nowrap">Ref No</th>
+          <th class="px-3 py-2.5 text-right whitespace-nowrap">Debit (Gave / Out)</th>
+          <th class="px-3 py-2.5 text-right whitespace-nowrap">Credit (Recv / In)</th>
+          <th class="px-3 py-2.5 text-right whitespace-nowrap">Running Balance</th>
+          <th class="no-print px-3 py-2.5 text-center">Actions</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+        <template x-for="(row, idx) in ledger.rows" :key="row.is_opening ? 'op' : row.id">
+          <tr :class="row.is_opening ? 'bg-slate-50 dark:bg-slate-800/40 font-semibold' : 'hover:bg-slate-50 dark:hover:bg-slate-800/20'">
+            <td class="px-3 py-2.5 whitespace-nowrap text-xs" x-text="row.date ? fdate(row.date) : '-'"></td>
+            <td class="px-3 py-2.5 urdu-text">
+              <div x-text="row.particulars"></div>
+              <div x-show="row.due_date" class="text-[11px] text-amber-600">Due: <span x-text="fdate(row.due_date)"></span></div>
+            </td>
+            <td class="px-3 py-2.5 text-xs text-slate-500 whitespace-nowrap" x-text="row.ref_no"></td>
+            <td class="px-3 py-2.5 text-right font-medium text-orange-600 whitespace-nowrap" x-text="row.debit > 0 ? fmt(row.debit, false) : ''"></td>
+            <td class="px-3 py-2.5 text-right font-medium text-emerald-600 whitespace-nowrap" x-text="row.credit > 0 ? fmt(row.credit, false) : ''"></td>
+            <td class="px-3 py-2.5 text-right font-bold whitespace-nowrap" :class="row.running_balance > 0 ? 'text-emerald-700 dark:text-emerald-400' : (row.running_balance < 0 ? 'text-rose-600' : 'text-slate-500')" x-text="row.running_label"></td>
+            <td class="no-print px-3 py-2.5 text-center whitespace-nowrap">
+              <template x-if="!row.is_opening">
+                <div class="inline-flex gap-1">
+                  <a x-show="['RECEIVED','PAID'].includes(row.entry_type)" :href="'/api/khata/entries/' + row.id + '/receipt-pdf'" class="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-xs" title="Receipt PDF">🧾</a>
+                  <button @click="editEntry(row)" class="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-xs" title="Edit">✏️</button>
+                  <button @click="deleteEntry(row)" class="p-1 rounded hover:bg-rose-100 dark:hover:bg-rose-900/40 text-xs" title="Delete">🗑️</button>
+                </div>
+              </template>
+            </td>
+          </tr>
+        </template>
+      </tbody>
+      <tfoot class="bg-slate-100 dark:bg-slate-800 font-bold text-sm">
+        <tr>
+          <td colspan="3" class="px-3 py-2.5">Totals / Closing Balance</td>
+          <td class="px-3 py-2.5 text-right text-orange-700 dark:text-orange-400" x-text="fmt(ledger.total_debit, false)"></td>
+          <td class="px-3 py-2.5 text-right text-emerald-700 dark:text-emerald-400" x-text="fmt(ledger.total_credit, false)"></td>
+          <td class="px-3 py-2.5 text-right" x-text="ledger.closing_label"></td>
+          <td class="no-print"></td>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+
+  <!-- Entry Modal -->
+  <div x-show="showEntryModal" x-cloak class="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+    <div @click.away="showEntryModal = false" class="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-6 border border-slate-200 dark:border-slate-700 max-h-[92vh] overflow-y-auto">
+      <h3 class="text-lg font-bold mb-3" x-text="entryModalTitle"></h3>
+      <form @submit.prevent="saveEntry()" class="space-y-3">
+        <div x-show="isAdjustment">
+          <label class="text-xs text-slate-500">Adjustment Type</label>
+          <select x-model="entryForm.entry_type" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm">
+            <option value="ADJUSTMENT_MINUS">Decrease what they owe me (Discount / Write-off / Return)</option>
+            <option value="ADJUSTMENT_PLUS">Increase what they owe me (Correction / Extra charge)</option>
+          </select>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="text-xs text-slate-500">Date *</label><input type="date" required x-model="entryForm.date" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm" /></div>
+          <div><label class="text-xs text-slate-500">Amount (Rs.) *</label><input type="number" step="0.01" min="0.01" required x-model="entryForm.amount" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm font-bold" /></div>
+        </div>
+        <div x-show="!isAdjustment">
+          <label class="text-xs text-slate-500">Payment Account *</label>
+          <select x-model="entryForm.account_id" :required="!isAdjustment" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm">
+            <template x-for="a in accounts" :key="'ea'+a.id"><option :value="a.id" x-text="a.name + ' (' + fmt(a.balance, false) + ')'"></option></template>
+          </select>
+        </div>
+        <div x-show="['GIVEN','TAKEN'].includes(entryForm.entry_type)">
+          <label class="text-xs text-slate-500">Due Date (optional reminder)</label>
+          <input type="date" x-model="entryForm.due_date" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm" />
+        </div>
+        <div x-show="['RECEIVED','PAID'].includes(entryForm.entry_type) && !editingEntryId && openEntries.length">
+          <label class="text-xs text-slate-500">Apply payment to:</label>
+          <select x-model="entryForm.apply_to_entry_id" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm">
+            <option value="">Overall balance</option>
+            <template x-for="oe in openEntries" :key="oe.id">
+              <option :value="oe.id" x-text="fdate(oe.date) + ' — ' + oe.entry_type + ' (Rem: ' + fmt(oe.remaining, false) + ') ' + oe.description"></option>
+            </template>
+          </select>
+        </div>
+        <div><label class="text-xs text-slate-500">Reference No (optional)</label><input x-model="entryForm.reference_no" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm" /></div>
+        <div><label class="text-xs text-slate-500">Description / Reason</label><textarea x-model="entryForm.description" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm urdu-text"></textarea></div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" @click="showEntryModal=false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm">Cancel</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-brand-700 text-white text-sm font-semibold">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- WhatsApp Share Modal -->
+  <div x-show="showShareModal" x-cloak class="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+    <div @click.away="showShareModal = false" class="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-6 border border-slate-200 dark:border-slate-700 space-y-3">
+      <h3 class="text-lg font-bold">📲 Share on WhatsApp</h3>
+      <div class="text-xs text-slate-500">Phone: <strong x-text="shareData.phone || 'Not set'"></strong> <span x-show="shareData.wa_number" x-text="'→ ' + shareData.wa_number"></span></div>
+      <textarea x-model="shareData.message" rows="5" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm urdu-text"></textarea>
+      <div class="p-2.5 rounded-xl bg-sky-50 dark:bg-sky-950/40 text-xs text-sky-800 dark:text-sky-200">
+        💡 Clicking <strong>Share PDF on WhatsApp</strong> downloads the PDF and opens the chat. On desktop, attach the downloaded PDF manually. On phone, it opens the native share sheet!
+      </div>
+      <div class="flex flex-wrap gap-2 justify-end pt-1">
+        <button @click="copyText(shareData.message)" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-semibold">📋 Copy Text</button>
+        <a :href="dynamicWaUrl" target="_blank" rel="noopener" class="px-3 py-2 rounded-xl bg-teal-700 text-white text-xs font-semibold">💬 Open WhatsApp Only</a>
+        <button @click="doSharePdf()" class="px-4 py-2 rounded-xl bg-green-600 hover:bg-green-700 text-white text-xs font-semibold">📄 Share PDF on WhatsApp</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit Contact Modal -->
+  <div x-show="showContactModal" x-cloak class="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+    <div @click.away="showContactModal = false" class="bg-white dark:bg-slate-900 rounded-2xl max-w-lg w-full p-6 border border-slate-200 dark:border-slate-700">
+      <h3 class="text-lg font-bold mb-3">Edit Person Details</h3>
+      <form @submit.prevent="saveContact()" class="space-y-3">
+        <div><label class="text-xs text-slate-500">Name</label><input x-model="contactForm.name" required class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm urdu-text" /></div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="text-xs text-slate-500">Phone</label><input x-model="contactForm.phone" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm" /></div>
+          <div><label class="text-xs text-slate-500">WhatsApp</label><input x-model="contactForm.whatsapp_number" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm" /></div>
+        </div>
+        <div><label class="text-xs text-slate-500">Address</label><input x-model="contactForm.address" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm urdu-text" /></div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="text-xs text-slate-500">Opening Balance</label><input type="number" step="0.01" min="0" x-model="contactForm.opening_balance" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm" /></div>
+          <div><label class="text-xs text-slate-500">Opening Type</label>
+            <select x-model="contactForm.opening_type" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm">
+              <option value="TO_GET">They owe me</option><option value="TO_GIVE">I owe them</option>
+            </select>
+          </div>
+        </div>
+        <div><label class="text-xs text-slate-500">Notes</label><textarea x-model="contactForm.notes" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm urdu-text"></textarea></div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" @click="showContactModal=false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm">Cancel</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-brand-700 text-white text-sm font-semibold">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function personLedgerPage(contactId) {
+  return {
+    contactId,
+    contact: {},
+    accounts: [],
+    openEntries: [],
+    ledger: { rows: [], closing_balance: 0, total_debit: 0, total_credit: 0, closing_label: '' },
+    dateFrom: '', dateTo: '',
+    showEntryModal: false, editingEntryId: null,
+    entryForm: { date: window.todayISO(), due_date: '', entry_type: 'GIVEN', amount: '', account_id: '', reference_no: '', description: '', apply_to_entry_id: '' },
+    showShareModal: false,
+    shareData: { phone: '', wa_number: '', message: '', wa_url: '', pdf_url: '' },
+    showContactModal: false,
+    contactForm: {},
+    fmt(v, s = true) { return window.formatMoney(v, s); },
+    fdate(d) { return window.formatDate(d); },
+    copyText(t) { window.copyText(t); },
+    get isAdjustment() { return ['ADJUSTMENT_PLUS','ADJUSTMENT_MINUS'].includes(this.entryForm.entry_type); },
+    get entryModalTitle() {
+      const m = { GIVEN: 'I Gave (Debit)', RECEIVED: 'I Received Payment (Credit)', TAKEN: 'I Took / Borrowed', PAID: 'I Paid Back', ADJUSTMENT_PLUS: 'Adjustment', ADJUSTMENT_MINUS: 'Adjustment' };
+      return (this.editingEntryId ? 'Edit ' : '') + (m[this.entryForm.entry_type] || 'Khata Entry');
+    },
+    get pdfDownloadUrl() {
+      const qs = new URLSearchParams();
+      if (this.dateFrom) qs.set('date_from', this.dateFrom);
+      if (this.dateTo) qs.set('date_to', this.dateTo);
+      return `/api/khata/person/${this.contactId}/pdf` + (qs.toString() ? '?' + qs.toString() : '');
+    },
+    get dynamicWaUrl() {
+      const num = this.shareData.wa_number || '';
+      const txt = encodeURIComponent(this.shareData.message || '');
+      return num ? `https://wa.me/${num}?text=${txt}` : `https://wa.me/?text=${txt}`;
+    },
+    async initPage() {
+      const accRes = await window.apiFetch('/api/accounts');
+      this.accounts = accRes.accounts || [];
+      await this.loadLedger();
+    },
+    async loadLedger() {
+      const qs = new URLSearchParams();
+      if (this.dateFrom) qs.set('date_from', this.dateFrom);
+      if (this.dateTo) qs.set('date_to', this.dateTo);
+      const res = await window.apiFetch(`/api/khata/person/${this.contactId}/ledger` + (qs.toString() ? '?' + qs.toString() : ''));
+      this.ledger = res;
+      this.contact = res.contact || {};
+      const oe = await window.apiFetch(`/api/khata/person/${this.contactId}/open-entries`);
+      this.openEntries = oe.entries || [];
+    },
+    openEntry(type) {
+      this.editingEntryId = null;
+      this.entryForm = {
+        date: window.todayISO(), due_date: '', entry_type: type, amount: '',
+        account_id: this.accounts.length ? this.accounts[0].id : '',
+        reference_no: '', description: '', apply_to_entry_id: ''
+      };
+      this.showEntryModal = true;
+    },
+    editEntry(row) {
+      this.editingEntryId = row.id;
+      this.entryForm = {
+        date: row.date, due_date: row.due_date || '', entry_type: row.entry_type,
+        amount: row.amount, account_id: row.account_id || (this.accounts[0]?.id || ''),
+        reference_no: row.ref_no || '', description: row.description || '', apply_to_entry_id: ''
+      };
+      this.showEntryModal = true;
+    },
+    async saveEntry() {
+      try {
+        const body = {
+          contact_id: this.contactId,
+          date: this.entryForm.date,
+          due_date: this.entryForm.due_date || null,
+          entry_type: this.entryForm.entry_type,
+          amount: Number(this.entryForm.amount),
+          account_id: this.isAdjustment ? null : Number(this.entryForm.account_id),
+          reference_no: this.entryForm.reference_no,
+          description: this.entryForm.description,
+          apply_to_entry_id: this.entryForm.apply_to_entry_id ? Number(this.entryForm.apply_to_entry_id) : null,
+        };
+        let res;
+        if (this.editingEntryId) {
+          res = await window.apiFetch('/api/khata/entries/' + this.editingEntryId, { method: 'PUT', body });
+          window.toast('Entry updated!');
+        } else {
+          res = await window.apiFetch('/api/khata/entries', { method: 'POST', body });
+          window.toast(res.warning || 'Entry saved!', res.warning ? 'warning' : 'success');
+          if (res.whatsapp) {
+            this.shareData = { ...res.whatsapp, pdf_url: `/api/khata/entries/${res.entry.id}/receipt-pdf` };
+            this.showShareModal = true;
+          }
+        }
+        this.showEntryModal = false;
+        await this.loadLedger();
+        const accRes = await window.apiFetch('/api/accounts');
+        this.accounts = accRes.accounts || [];
+      } catch (e) { window.toast(e.message, 'error'); }
+    },
+    async deleteEntry(row) {
+      const ok = await window.confirmAction(`Delete ${row.entry_type} entry of ${this.fmt(row.amount)}?`, 'Delete Entry');
+      if (!ok) return;
+      try {
+        await window.apiFetch('/api/khata/entries/' + row.id, { method: 'DELETE' });
+        window.toast('Entry deleted.');
+        await this.loadLedger();
+      } catch (e) { window.toast(e.message, 'error'); }
+    },
+    async openShare() {
+      const qs = new URLSearchParams();
+      if (this.dateFrom) qs.set('date_from', this.dateFrom);
+      if (this.dateTo) qs.set('date_to', this.dateTo);
+      this.shareData = await window.apiFetch(`/api/khata/person/${this.contactId}/whatsapp-share` + (qs.toString() ? '?' + qs.toString() : ''));
+      this.showShareModal = true;
+    },
+    async sendRemind() {
+      await this.openShare();
+    },
+    async doSharePdf() {
+      await window.sharePdfOnWhatsApp(this.shareData.pdf_url, this.dynamicWaUrl, this.shareData.message, `khata_${this.contact.name}.pdf`);
+    },
+    openEditContact() {
+      this.contactForm = { ...this.contact };
+      this.showContactModal = true;
+    },
+    async saveContact() {
+      try {
+        await window.apiFetch('/api/contacts/' + this.contactId, {
+          method: 'PUT',
+          body: { ...this.contactForm, opening_balance: Number(this.contactForm.opening_balance || 0) }
+        });
+        window.toast('Contact updated!');
+        this.showContactModal = false;
+        await this.loadLedger();
+      } catch (e) { window.toast(e.message, 'error'); }
+    },
+    async deleteContact() {
+      const ok = await window.confirmAction('Remove this person? If they have ledger history, they will be deactivated safely.', 'Remove Person');
+      if (!ok) return;
+      try {
+        const res = await window.apiFetch('/api/contacts/' + this.contactId, { method: 'DELETE' });
+        window.toast(res.message);
+        window.location.href = '/khata';
+      } catch (e) { window.toast(e.message, 'error'); }
+    }
+  };
+}
+</script>
+{% endblock %}

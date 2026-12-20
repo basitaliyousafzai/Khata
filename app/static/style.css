@@ -1,0 +1,42 @@
+/* Khata App custom styles (Urdu font support + print styles) */
+body {
+  font-family: 'Segoe UI', Tahoma, Arial, 'Noto Sans Arabic', sans-serif;
+}
+
+.urdu-text {
+  font-family: 'Noto Nastaliq Urdu', 'Segoe UI', Tahoma, Arial, sans-serif;
+}
+
+[x-cloak] {
+  display: none !important;
+}
+
+/* Smooth compact table styling */
+.ledger-table th {
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* Print Styles */
+@media print {
+  .no-print,
+  aside,
+  header,
+  nav.mobile-nav,
+  #toast-container {
+    display: none !important;
+  }
+  main {
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+  .print-card {
+    box-shadow: none !important;
+    border: 1px solid #cbd5e1 !important;
+  }
+}
