@@ -4,7 +4,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Optional
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
@@ -214,6 +214,23 @@ def get_receipt(filename: str):
     if not p.exists():
         raise HTTPException(status_code=404, detail="Receipt not found.")
     return FileResponse(str(p))
+
+
+@router.post("/transactions/import", dependencies=[Depends(verify_csrf)])
+async def import_statement(
+    file: UploadFile = File(...),
+    account_name: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    from app.services.importer import import_statement_file
+
+    content = await file.read()
+    try:
+        return import_statement_file(db, file.filename or "statement.pdf", content, account_name_override=account_name)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Import failed: {exc}")
 
 
 @router.get("/personal/summary")
